@@ -15,6 +15,7 @@ namespace ClassicUO.Game.UI.MyraWindows.Widgets.Assistant.Macros;
 
 public static class MacrosTabContent
 {
+    // Also left out: MacroTypeList.IsHidden
     private static readonly HashSet<MacroType> _filteredMacroTypes = [MacroType.INVALID, MacroType.REMOVED, MacroType.REMOVED2, MacroType.REMOVED3];
 
     /// <summary>Macro types whose sub-type dropdown is a list of available gumps (shared sub-type range).</summary>
@@ -26,7 +27,7 @@ public static class MacrosTabContent
     static MacrosTabContent()
     {
         MacroType[] macroTypes = Enum.GetValues<MacroType>()
-            .Where(t => !_filteredMacroTypes.Contains(t))
+            .Where(t => !_filteredMacroTypes.Contains(t) && !MacroTypeList.IsHidden(t))
             .OrderBy(t => t == MacroType.None ? "" : t.ToString(), StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
@@ -365,16 +366,25 @@ public static class MacrosTabContent
 
             MyraStyle.ApplySearchComboBoxPopupBorder(typeCombo);
 
+            MacroType listedType = MacroTypeList.ListedType(capturedAction);
+            MacroType[] rowTypes = MacroTypeList.RowTypes(_sortedMacroTypeValues, capturedAction);
+
             foreach (string typeName in _sortedMacroTypeNames)
                 typeCombo.Items.Add(typeName);
 
-            int displayIdx = _macroTypeToDisplayIndex.GetValueOrDefault(capturedAction.Code, 0);
+            // A hidden type the action already has, last
+            for (int ti = _sortedMacroTypeValues.Length; ti < rowTypes.Length; ti++)
+                typeCombo.Items.Add(StringHelper.AddSpaceBeforeCapital(rowTypes[ti].ToString()));
+
+            int displayIdx = _macroTypeToDisplayIndex.TryGetValue(listedType, out int listedIdx)
+                ? listedIdx
+                : Math.Max(0, Array.IndexOf(rowTypes, listedType));
             typeCombo.SelectedIndex = displayIdx;
             typeCombo.SelectedItemChanged += (_, _) =>
             {
                 if (typeCombo.SelectedIndex == null) return;
-                MacroType newType = _sortedMacroTypeValues[typeCombo.SelectedIndex.Value];
-                if (newType == capturedAction.Code) return;
+                MacroType newType = rowTypes[typeCombo.SelectedIndex.Value];
+                if (MacroTypeList.SameListedType(newType, capturedAction.Code)) return;
 
                 MacroObject newAction = Macro.Create(newType);
                 onTypeReplace(newAction);
@@ -386,8 +396,13 @@ public static class MacrosTabContent
             };
             row.Widgets.Add(typeCombo);
 
+            // Spell list: official and school spells together
+            if (CastSpellChoices.IsCastSpell(capturedAction))
+            {
+                row.Widgets.Add(BuildSpellCombo(capturedAction, onTypeReplace));
+            }
             // Sub-type dropdown
-            if (capturedAction.SubMenuType == 1)
+            else if (capturedAction.SubMenuType == 1)
             {
                 int subCount = 0, subOffset = 0;
                 Macro.GetBoundByCode(capturedAction.Code, ref subCount, ref subOffset);
@@ -465,6 +480,49 @@ public static class MacrosTabContent
             { Tooltip = TazLang.Get("macrostab_removeaction_tooltip") }));
 
             return row;
+        }
+
+        // The Cast Spell list. Opening it never changes the action; a pick of the other kind (official or school spell)
+        // replaces the action in place, then rebuilds.
+        // Items are the choices, not their labels: a school may give two spells one name, and the combo finds the
+        // selected index by equality
+        ContainsLevenshteinComboBox<CastSpellChoice> BuildSpellCombo(MacroObject action, Action<MacroObject> onTypeReplace)
+        {
+            List<CastSpellChoice> choices = CastSpellChoices.Build();
+            int currentIdx = CastSpellChoices.Find(choices, action);
+
+            var spellCombo = new ContainsLevenshteinComboBox<CastSpellChoice>
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                TextSelector = choice => choice.Label
+            };
+            MyraStyle.ApplySearchComboBoxPopupBorder(spellCombo);
+
+            foreach (CastSpellChoice choice in choices)
+                spellCombo.Items.Add(choice);
+
+            if (currentIdx >= 0)
+                spellCombo.SelectedIndex = currentIdx;
+
+            spellCombo.SelectedItemChanged += (_, _) =>
+            {
+                if (!spellCombo.HasSelection) return;
+
+                MacroObject? replacement = CastSpellChoices.Apply(action, spellCombo.SelectedItem);
+
+                if (replacement == null)
+                {
+                    MarkDirty();
+
+                    return;
+                }
+
+                onTypeReplace(replacement);
+                MarkDirty();
+                BuildActionsPanel(); // safe here: the popup is already hidden (see the type combo)
+            };
+
+            return spellCombo;
         }
 
         void BuildLoopContainerWidget(MacroLoopContainer loopContainer, Macro macro, int loopIndex)

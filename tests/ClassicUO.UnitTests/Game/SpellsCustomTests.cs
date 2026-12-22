@@ -5,6 +5,7 @@ using System.Xml;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.UI.Gumps;
+using ClassicUO.UnitTests.Fixtures;
 using FluentAssertions;
 using Xunit;
 
@@ -14,6 +15,7 @@ namespace ClassicUO.UnitTests.Game;
 ///     Custom spell schools come from spellschools.json and shadow official spells that share an ID, so every lookup
 ///     (casting, bars, search) sees one spell per ID.
 /// </summary>
+[Collection(SpellsCustomCollection.Name)]
 public class SpellsCustomTests : IDisposable
 {
     private const string HOLY_MAN = """

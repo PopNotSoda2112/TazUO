@@ -72,7 +72,7 @@ namespace ClassicUO.Game.UI.Gumps
 
             if (ProfileManager.CurrentProfile.SpellIcon_DisplayHotkey)
             {
-                Macro macro = _mm.FindMacro(_spell.Name);
+                Macro macro = _mm.FindMacro(FastMacroName);
                 if (macro != null)
                 {
                     string hotKeyString = "";
@@ -147,6 +147,10 @@ namespace ClassicUO.Game.UI.Gumps
             return true;
         }
 
+        // The fast macro is found by name: a custom spell's is "School: Spell", so it can't be taken for an official
+        // spell's macro of the same name
+        private string FastMacroName => SpellsCustom.Contains(_spell.ID) ? SchoolSpellMacro.FastMacroName(_spell) : _spell.Name;
+
         private int GetSpellsId()
         {
             int rawSpellId = _spell.ID % 100;
@@ -197,19 +201,21 @@ namespace ClassicUO.Game.UI.Gumps
 
             Point offset = Mouse.LDragOffset;
 
-            // The fast-assign macro is built from official spell groups, which custom spells don't belong to
-            if (button == MouseButtonType.Left && ShowEdit && !SpellsCustom.Contains(_spell.ID))
+            // Official spells come from the Cast Spell action's fixed list, which custom spells aren't on
+            if (button == MouseButtonType.Left && ShowEdit)
             {
-                var mCast = Macro.CreateFastMacro(
-                    _spell.Name,
-                    MacroType.CastSpell,
-                    (MacroSubType)GetSpellsId() + SpellBookDefinition.GetSpellsGroup(_spell.ID)
-                );
-                if (_mm.FindMacro(_spell.Name) == null)
+                Macro mCast = SpellsCustom.Contains(_spell.ID)
+                    ? Macro.CreateFastMacro(FastMacroName, SchoolSpellMacro.Create(_spell.ID))
+                    : Macro.CreateFastMacro(
+                        _spell.Name,
+                        MacroType.CastSpell,
+                        (MacroSubType)GetSpellsId() + SpellBookDefinition.GetSpellsGroup(_spell.ID)
+                    );
+                if (_mm.FindMacro(FastMacroName) == null)
                 {
                     _mm.MoveToBack(mCast);
                 }
-                GameActions.OpenMacroGump(World, _spell.Name);
+                GameActions.OpenMacroGump(World, FastMacroName);
             }
 
             if (

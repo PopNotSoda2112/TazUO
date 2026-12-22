@@ -121,5 +121,11 @@ public enum MacroType
     PrivateSay,
     ToggleScavenging,
     Pretarget,
-    ClearPretarget
+    ClearPretarget,
+
+    /// <summary>
+    /// Casts a spell from spellschools.json (<see cref="ClassicUO.Game.Managers.SchoolSpellMacro"/>). Fixed far past
+    /// the upstream values: saved macros store the number, and upstream keeps appending its own.
+    /// </summary>
+    CastSchoolSpell = 1000
 }
