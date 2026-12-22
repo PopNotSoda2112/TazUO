@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Managers;
@@ -17,7 +18,11 @@ namespace ClassicUO.Game.UI.Controls
 {
     public class MacroControl : Control
     {
-        private static readonly string[] _allHotkeysNames = Enum.GetNames(typeof(MacroType));
+        // A value is not its index (MacroType.CastSchoolSpell is fixed far past the others); a row adds its action's own
+        // hidden type (MacroTypeList.RowTypes)
+        private static readonly MacroType[] _allHotkeysValues =
+            Enum.GetValues<MacroType>().Where(type => !MacroTypeList.IsHidden(type)).ToArray();
+        private static readonly string[] _allHotkeysNames = _allHotkeysValues.Select(type => type.ToString()).ToArray();
         private static readonly string[] _allSubHotkeysNames = Enum.GetNames(typeof(MacroSubType));
         private readonly DataBox _databox;
         private readonly HotkeyBox _hotkeyBox;
@@ -442,14 +447,16 @@ namespace ClassicUO.Game.UI.Controls
         private class MacroEntry : Control
         {
             private readonly MacroControl _control;
-            private readonly MacroObject _obj;
+            private MacroObject _obj; // the row's current action: replaced when the type changes or a missing text is set
             private readonly string[] _items;
+            private readonly MacroType[] _types; // _items' types
             public event EventHandler<MacroObject> OnDelete;
 
             public MacroEntry(MacroControl control, MacroObject obj, string[] items)
             {
                 _control = control;
-                _items = items;
+                _types = MacroTypeList.RowTypes(_allHotkeysValues, obj);
+                _items = _types.Length > items.Length ? [.. items, _types[^1].ToString()] : items;
                 _obj = obj;
 
                 var mainBox = new Combobox
@@ -458,7 +465,7 @@ namespace ClassicUO.Game.UI.Controls
                     0,
                     200,
                     _items,
-                    (int) obj.Code
+                    Array.IndexOf(_types, MacroTypeList.ListedType(obj))
                 )
                 {
                     Tag = obj
@@ -494,6 +501,14 @@ namespace ClassicUO.Game.UI.Controls
             {
                 if (obj == null || obj.Code == 0)
                 {
+                    return;
+                }
+
+                if (CastSpellChoices.IsCastSpell(obj))
+                {
+                    AddSpellList(obj);
+                    _control._databox.ReArrangeChildren();
+
                     return;
                 }
 
@@ -583,6 +598,29 @@ namespace ClassicUO.Game.UI.Controls
                 _control._databox.ReArrangeChildren();
             }
 
+            // The Cast Spell list, official and school spells together; a pick of the other kind replaces the action
+            private void AddSpellList(MacroObject obj)
+            {
+                List<CastSpellChoice> choices = CastSpellChoices.Build();
+                int currentIdx = CastSpellChoices.Find(choices, obj);
+
+                var list = new Combobox(20, Height, 180, choices.Select(choice => choice.Label).ToArray(), currentIdx, 300);
+
+                list.OnOptionSelected += (_, index) =>
+                {
+                    if (index < 0 || index >= choices.Count)
+                        return;
+
+                    MacroObject replacement = CastSpellChoices.Apply(_obj, choices[index]);
+
+                    if (replacement != null)
+                        ReplaceAction(replacement);
+                };
+
+                Add(list);
+                Height += list.Height;
+            }
+
             public override void OnButtonClick(int buttonID)
             {
                 switch (buttonID)
@@ -616,12 +654,12 @@ namespace ClassicUO.Game.UI.Controls
                 }
                 else
                 {
-                    MacroObject newMacroObj = Macro.Create((MacroType) e);
+                    // Re-picking the current type would reset its settings (a school spell to the first one)
+                    if (MacroTypeList.SameListedType(_types[e], currentMacroObj.Code))
+                        return;
 
-                    _control.Macro.Insert(currentMacroObj, newMacroObj);
-                    _control.Macro.Remove(currentMacroObj);
-
-                    box.Tag = newMacroObj;
+                    MacroObject newMacroObj = Macro.Create(_types[e]);
+                    ReplaceAction(newMacroObj);
 
 
                     for (int i = 2; i < Children.Count; i++)
@@ -633,6 +671,17 @@ namespace ClassicUO.Game.UI.Controls
 
                     AddSubMacro(newMacroObj);
                 }
+            }
+
+            // Puts an action in place of the row's current one, in the macro and as the row's own
+            private void ReplaceAction(MacroObject newAction)
+            {
+                _control.Macro.Insert(_obj, newAction);
+                _control.Macro.Remove(_obj);
+                _obj = newAction;
+
+                if (Children.Count > 0 && Children[0] is Combobox typeBox)
+                    typeBox.Tag = newAction;
             }
         }
     }

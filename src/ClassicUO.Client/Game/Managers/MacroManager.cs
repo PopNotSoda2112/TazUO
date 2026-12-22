@@ -50,17 +50,6 @@ namespace ClassicUO.Game.Managers
         private MacroObject _lastTriggeredHead;
         private long _lastTriggeredAt;
 
-        private readonly int[] _spellsCountTable =
-        [
-            Constants.SPELLBOOK_1_SPELLS_COUNT,
-            Constants.SPELLBOOK_2_SPELLS_COUNT,
-            Constants.SPELLBOOK_3_SPELLS_COUNT,
-            Constants.SPELLBOOK_4_SPELLS_COUNT,
-            Constants.SPELLBOOK_5_SPELLS_COUNT,
-            Constants.SPELLBOOK_6_SPELLS_COUNT,
-            Constants.SPELLBOOK_7_SPELLS_COUNT
-        ];
-
         // Leading-edge only, one instance per action: first press of each action acts instantly, repeats
         // of *that same* action within 100ms are collapsed. Separate instances (rather than one shared
         // debouncer) so a quick Dismount-then-Mount still fires both instead of the second being swallowed.
@@ -1515,42 +1504,8 @@ namespace ClassicUO.Game.Managers
                     break;
 
                 case MacroType.CastSpell:
-                    int spell = macro.SubCode - MacroSubType.Clumsy + 1;
-
-                    if (spell > 0 && spell <= 151)
-                    {
-                        int totalCount = 0;
-                        int spellType;
-
-                        for (spellType = 0; spellType < 8; spellType++)
-                        {
-                            totalCount += _spellsCountTable[spellType];
-
-                            if (spell <= totalCount)
-                            {
-                                break;
-                            }
-                        }
-
-                        if (spellType < 7)
-                        {
-                            spell -= totalCount - _spellsCountTable[spellType];
-                            spell += spellType * 100;
-
-                            if (spellType > 2)
-                            {
-                                spell += 100;
-
-                                // fix offset for mysticism
-                                if (spellType == 6)
-                                {
-                                    spell -= 23;
-                                }
-                            }
-
-                            GameActions.CastSpell(spell);
-                        }
-                    }
+                    if (CastSpellChoices.TryGetCastSpellId(macro.SubCode, out int spell))
+                        GameActions.CastSpell(spell);
 
                     break;
 
@@ -2532,6 +2487,12 @@ namespace ClassicUO.Game.Managers
                     break;
 
 
+                case MacroType.CastSchoolSpell:
+                    if (SchoolSpellMacro.TryGetCastable(macro, out int schoolSpell))
+                        GameActions.CastSpell(schoolSpell);
+
+                    break;
+
                 case MacroType.CastMasterySpell:
                     int mspell = (int)macro.SubCode + 459; //Inspire is enum #242 for backwards compat, we need to add 459 because 242 + 459 = 701 which is the spell index
 
@@ -3448,6 +3409,11 @@ namespace ClassicUO.Game.Managers
 
                     break;
 
+                case MacroType.CastSchoolSpell:
+                    obj = SchoolSpellMacro.Create(SchoolSpellMacro.FirstSpellId());
+
+                    break;
+
                 default:
                     obj = new MacroObject(code, MacroSubType.MSC_NONE);
 
@@ -3481,6 +3447,18 @@ namespace ClassicUO.Game.Managers
             var item = new MacroObject(MacroType.None, MacroSubType.MSC_NONE);
 
             macro.PushToBack(item);
+
+            return macro;
+        }
+
+        /// <summary>A new macro, without a hotkey, holding one action</summary>
+        /// <param name="name">The macro's name</param>
+        /// <param name="action">Its only action; not part of another macro, whose list it would join</param>
+        /// <returns>The macro.</returns>
+        public static Macro CreateFastMacro(string name, MacroObject action)
+        {
+            var macro = new Macro(name, (SDL_Keycode)0, false, false, false);
+            macro.PushToBack(action);
 
             return macro;
         }
@@ -3649,6 +3627,11 @@ namespace ClassicUO.Game.Managers
                 case MacroType.SetZoomLevel:
                 case MacroType.PrivateSay:
                     SubMenuType = 2;
+
+                    break;
+
+                case MacroType.CastSchoolSpell:
+                    SubMenuType = SchoolSpellMacro.SUB_MENU_TYPE;
 
                     break;
 
