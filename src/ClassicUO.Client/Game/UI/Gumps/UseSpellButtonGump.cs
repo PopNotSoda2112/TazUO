@@ -57,11 +57,16 @@ namespace ClassicUO.Game.UI.Gumps
         {
             Add(_background = new GumpPic(0, 0, (ushort)_spell.GumpIconSmallID, 0) { AcceptMouseInput = false, Width = Width, Height = Height });
 
-            int cliloc = GetSpellTooltip(_spell.ID);
+            // Custom spells reuse official IDs, so the ID-based cliloc would name a different spell
+            int cliloc = SpellsCustom.Contains(_spell.ID) ? 0 : GetSpellTooltip(_spell.ID);
 
             if (cliloc != 0)
             {
                 SetTooltip(Client.Game.UO.FileManager.Clilocs.GetString(cliloc));
+            }
+            else if (SpellsCustom.Contains(_spell.ID))
+            {
+                SetTooltip(_spell.Name);
             }
 
             if (ProfileManager.CurrentProfile.SpellIcon_DisplayHotkey)
@@ -191,7 +196,8 @@ namespace ClassicUO.Game.UI.Gumps
 
             Point offset = Mouse.LDragOffset;
 
-            if (button == MouseButtonType.Left && ShowEdit)
+            // The fast-assign macro is built from official spell groups, which custom spells don't belong to
+            if (button == MouseButtonType.Left && ShowEdit && !SpellsCustom.Contains(_spell.ID))
             {
                 var mCast = Macro.CreateFastMacro(
                     _spell.Name,
@@ -214,6 +220,33 @@ namespace ClassicUO.Game.UI.Gumps
             {
                 GameActions.CastSpell(_spell.ID);
             }
+        }
+
+        protected override void OnDragEnd(int x, int y)
+        {
+            // Dropped on an action bar button: the button takes the spell, and this floating icon goes away. Like any
+            // drag, this ends on the release of any mouse button (UIManager.OnMouseButtonUp)
+            BarCell cell = FindBarCellUnderCursor();
+
+            if (cell != null && _spell != null && _spell != SpellDefinition.EmptySpell && _spell.ID > 0)
+            {
+                cell.SetSlot(CounterBarSlot.FromSpell(_spell));
+                Dispose();
+                return;
+            }
+
+            base.OnDragEnd(x, y);
+        }
+
+        private BarCell FindBarCellUnderCursor()
+        {
+            for (Control control = UIManager.GetControlUnder(Mouse.Position, this) as Control; control != null; control = control.Parent as Control)
+            {
+                if (control is BarCell cell)
+                    return cell;
+            }
+
+            return null;
         }
 
         public override bool OnMouseDoubleClick(int x, int y, MouseButtonType button)

@@ -141,6 +141,8 @@ namespace ClassicUO.Game.Data
 
         public static void LoadCustomSpells(World world)
         {
+            SpellsCustom.Load();
+
             string path = Path.Combine(CUOEnviroment.ExecutablePath, "Data", "spelldef.json");
             if (File.Exists(path))
             {
@@ -211,15 +213,48 @@ namespace ClassicUO.Game.Data
 
         private void AddToWatchedSpell()
         {
-            if (!string.IsNullOrEmpty(PowerWords))
+            string key = WatchKey(this);
+
+            if (key != null)
+                WordToTargettype[key] = this;
+        }
+
+        /// <summary>Drops these spells' <see cref="WordToTargettype"/> entries; an official spell takes back a key it had there</summary>
+        /// <param name="spells">Spells being unloaded; entries another spell has since taken over are left alone</param>
+        internal static void UnwatchSpells(IEnumerable<SpellDefinition> spells)
+        {
+            bool removed = false;
+
+            foreach (SpellDefinition spell in spells)
             {
-                WordToTargettype[PowerWords] = this;
+                string key = WatchKey(spell);
+
+                if (key != null && WordToTargettype.TryGetValue(key, out SpellDefinition current) && ReferenceEquals(current, spell))
+                    removed |= WordToTargettype.Remove(key);
             }
-            else if (!string.IsNullOrEmpty(Name))
+
+            if (!removed)
+                return;
+
+            foreach (SpellDefinition spell in GetOfficialSpells())
             {
-                WordToTargettype[Name] = this;
+                string key = spell == null ? null : WatchKey(spell);
+
+                if (key != null)
+                    WordToTargettype.TryAdd(key, spell);
             }
         }
+
+        /// <summary>Points these spells' <see cref="WordToTargettype"/> keys at them, as their constructor did</summary>
+        /// <param name="spells">Spells to register; later ones win a shared key</param>
+        internal static void WatchSpells(IEnumerable<SpellDefinition> spells)
+        {
+            foreach (SpellDefinition spell in spells)
+                spell.AddToWatchedSpell();
+        }
+
+        private static string WatchKey(SpellDefinition spell) =>
+            !string.IsNullOrEmpty(spell.PowerWords) ? spell.PowerWords : !string.IsNullOrEmpty(spell.Name) ? spell.Name : null;
 
         public static bool TryGetSpellFromName(string spellName, out SpellDefinition spell, bool partialMatch = true)
         {
@@ -395,6 +430,8 @@ namespace ClassicUO.Game.Data
 
         public static SpellDefinition FullIndexGetSpell(int fullidx)
         {
+            if (SpellsCustom.TryGet(fullidx, out SpellDefinition custom)) return custom;
+
             if (fullidx < 1 || fullidx > 799) return EmptySpell;
 
             if (fullidx < 100) return SpellsMagery.GetSpell(fullidx);
@@ -423,7 +460,10 @@ namespace ClassicUO.Game.Data
             return SpellsMastery.GetSpell(fullidx % 100);
         }
 
-        public static SpellDefinition[] GetAllSpells() => [
+        /// <summary>Custom spells first, then the official spells no custom spell shadows</summary>
+        public static SpellDefinition[] GetAllSpells() => SpellsCustom.MergeWith(GetOfficialSpells());
+
+        private static SpellDefinition[] GetOfficialSpells() => [
                 .. SpellsMagery.GetAllSpells.Values,
                 .. SpellsNecromancy.GetAllSpells.Values,
                 .. SpellsChivalry.GetAllSpells.Values,
@@ -438,7 +478,7 @@ namespace ClassicUO.Game.Data
         {
             var list = new List<SpellJson>();
 
-            foreach (SpellDefinition spell in GetAllSpells())
+            foreach (SpellDefinition spell in GetOfficialSpells())
             {
                 if (spell.ID < 1 || spell.ID > 799)
                 {

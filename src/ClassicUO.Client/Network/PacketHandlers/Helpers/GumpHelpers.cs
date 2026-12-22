@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using ClassicUO.Configuration;
 using ClassicUO.Game;
+using ClassicUO.Game.Data;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.Scenes;
 using ClassicUO.Game.UI;
@@ -292,8 +293,13 @@ internal static class GumpHelpers
         // allocation can be avoided.
         var gparams = new List<string>();
 
+        // A plain gumppic from the entry just before, which a following tooltip can mark as a custom spell's picture
+        GumpPic lastServerPic = null;
+
         for (int cnt = 0; cnt < cmdlen; cnt++)
         {
+            GumpPic picBefore = lastServerPic;
+            lastServerPic = null;
             gparams.Clear();
             GetCmdParser().GetTokens(cmdlist[cnt], gparams, false);
 
@@ -488,7 +494,12 @@ internal static class GumpHelpers
                     pic.SetTooltip(lvl + s);
                 }
                 else
+                {
                     pic = new GumpPic(gparams);
+
+                    if (string.Equals(entry, "gumppic", StringComparison.OrdinalIgnoreCase))
+                        lastServerPic = pic;
+                }
 
                 gump.Add(pic, page);
             }
@@ -709,6 +720,10 @@ internal static class GumpHelpers
                     last.Priority = ClickPriority.High;
                     last.AcceptMouseInput = true;
                 }
+
+                // { tooltip 1114057 @name@ } right after a custom spell's icon marks that picture as the spell
+                if (last != null && last == picBefore && gparams.Count == 3)
+                    CustomSpellGumpPic.TryPromote(world, gump, picBefore, gparams[2], page);
             }
             else if (
                 string.Equals(
