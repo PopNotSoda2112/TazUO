@@ -294,12 +294,13 @@ internal static class GumpHelpers
         var gparams = new List<string>();
 
         // A plain gumppic from the entry just before, which a following tooltip can mark as a custom spell's picture
-        GumpPic lastServerPic = null;
+        Control lastServerControl = null;
 
         for (int cnt = 0; cnt < cmdlen; cnt++)
         {
-            GumpPic picBefore = lastServerPic;
-            lastServerPic = null;
+            // The server picture or button the previous command made, which a following tooltip may mark as a spell
+            Control controlBefore = lastServerControl;
+            lastServerControl = null;
             gparams.Clear();
             GetCmdParser().GetTokens(cmdlist[cnt], gparams, false);
 
@@ -321,7 +322,10 @@ internal static class GumpHelpers
             if (string.Equals(entry, "button", StringComparison.OrdinalIgnoreCase))
             {
                 if (TryCreateButton(gparams, out Button button))
+                {
                     gump.Add(button, page);
+                    lastServerControl = button;
+                }
             }
             else if (string.Equals(entry, "hitbox", StringComparison.OrdinalIgnoreCase))
             {
@@ -498,7 +502,7 @@ internal static class GumpHelpers
                     pic = new GumpPic(gparams);
 
                     if (string.Equals(entry, "gumppic", StringComparison.OrdinalIgnoreCase))
-                        lastServerPic = pic;
+                        lastServerControl = pic;
                 }
 
                 gump.Add(pic, page);
@@ -722,8 +726,8 @@ internal static class GumpHelpers
                 }
 
                 // { tooltip 1114057 @name@ } right after a custom spell's icon marks that picture as the spell
-                if (last != null && last == picBefore && gparams.Count == 3)
-                    CustomSpellGumpPic.TryPromote(world, gump, picBefore, gparams[2], page);
+                if (last != null && last == controlBefore && gparams.Count == 3)
+                    CustomSpellPromotion.TryPromote(world, gump, controlBefore, gparams[2], page);
             }
             else if (
                 string.Equals(

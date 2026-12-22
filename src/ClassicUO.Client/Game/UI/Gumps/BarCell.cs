@@ -238,8 +238,9 @@ namespace ClassicUO.Game.UI.Gumps
             if (graphic != 0)
             {
                 // Spells, macros and abilities resolve to a gump icon; tint it red while the action
-                // is active (a toggled-on weapon ability or a toggle-move spell), like the spell bar.
-                _image.ChangeGraphic(graphic, _slot.GetActiveHue(_gump.World), true);
+                // is active (a toggled-on weapon ability or a toggle-move spell), like the spell bar,
+                // and otherwise in a custom spell's own tint.
+                _image.ChangeGraphic(graphic, _slot.GetIconHue(_gump.World), true);
             }
             else
             {

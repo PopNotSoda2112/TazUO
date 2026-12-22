@@ -55,7 +55,8 @@ namespace ClassicUO.Game.UI.Gumps
 
         private void BuildGump()
         {
-            Add(_background = new GumpPic(0, 0, (ushort)_spell.GumpIconSmallID, 0) { AcceptMouseInput = false, Width = Width, Height = Height });
+            CustomSpellIcon icon = SpellsCustom.GetIcon(_spell);
+            Add(_background = new GumpPic(0, 0, icon.Graphic, icon.Hue) { AcceptMouseInput = false, Width = Width, Height = Height });
 
             // Custom spells reuse official IDs, so the ID-based cliloc would name a different spell
             int cliloc = SpellsCustom.Contains(_spell.ID) ? 0 : GetSpellTooltip(_spell.ID);

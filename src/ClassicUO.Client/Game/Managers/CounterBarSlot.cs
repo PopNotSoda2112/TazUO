@@ -147,6 +147,22 @@ public class CounterBarSlot
         return 0;
     }
 
+    /// <summary>
+    /// The hue to draw this slot's icon in: <see cref="GetActiveHue"/> while active, otherwise a custom spell's
+    /// tint (<see cref="SpellsCustom.GetIcon"/>), otherwise none.
+    /// </summary>
+    /// <param name="world">The current world, or null</param>
+    /// <returns>A client hue, 0 for none.</returns>
+    public ushort GetIconHue(World world)
+    {
+        ushort active = GetActiveHue(world);
+
+        if (active != 0 || Type != CounterBarSlotType.Spell)
+            return active;
+
+        return SpellsCustom.GetIcon(Spell).Hue;
+    }
+
     /// <summary>Toggle decision for a script slot: play when not already running.</summary>
     public static bool ShouldPlay(bool isRunning) => !isRunning;
 
@@ -280,7 +296,7 @@ public class CounterBarSlot
         switch (Type)
         {
             case CounterBarSlotType.Spell:
-                return (ushort)Spell.GumpIconSmallID;
+                return SpellsCustom.GetIcon(Spell).Graphic;
 
             case CounterBarSlotType.Macro:
                 return world?.Macros?.FindMacro(MacroName)?.Graphic ?? 0;

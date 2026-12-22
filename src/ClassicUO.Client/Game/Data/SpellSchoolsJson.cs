@@ -11,11 +11,13 @@ namespace ClassicUO.Game.Data
     /// <remarks>
     /// <code>
     /// { "schools": [ { "name": "Holy Man", "spells": [
-    ///     { "id": 782, "name": "Smite", "powerWords": "Percutiat", "gumpIcon": 2416,
+    ///     { "id": 782, "name": "Smite", "powerWords": "Percutiat", "icons": [ { "gump": 2416, "hue": 1071 } ],
     ///       "manaCost": 20, "minSkill": 40, "tithingCost": 80, "targetType": "Harmful" } ] } ] }
     /// </code>
     /// <c>id</c> is the number the client sends to cast (on RunUO-style servers one more than the server's spell
-    /// number). <c>smallGumpIcon</c> defaults to <c>gumpIcon</c>; <c>targetType</c> to Neutral.
+    /// number). <c>icons</c> lists every picture the server's spellbooks draw the spell with, the first being the
+    /// default (see <see cref="SpellsCustom.GetIcon"/>); <c>hue</c> is the server's gump hue, 0 for none.
+    /// <c>targetType</c> defaults to Neutral.
     /// </remarks>
     public sealed class SpellSchoolsFile
     {
@@ -36,12 +38,18 @@ namespace ClassicUO.Game.Data
         public int Id { get; set; }
         public string? Name { get; set; }
         public string? PowerWords { get; set; }
-        public int GumpIcon { get; set; }
-        public int SmallGumpIcon { get; set; }
+        public List<SpellIconJson?>? Icons { get; set; }
         public int ManaCost { get; set; }
         public int MinSkill { get; set; }
         public int TithingCost { get; set; }
         public TargetType TargetType { get; set; } = TargetType.Neutral;
+    }
+
+    /// <summary>One picture in <see cref="CustomSpellJson.Icons"/></summary>
+    public sealed class SpellIconJson
+    {
+        public int Gump { get; set; }
+        public int Hue { get; set; }
     }
 
     [JsonSourceGenerationOptions(
