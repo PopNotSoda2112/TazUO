@@ -44,6 +44,7 @@ namespace ClassicUO.Game.Data
 
         private static volatile Snapshot _current = new Snapshot(
             new Dictionary<int, SpellDefinition>(),
+            new Dictionary<int, CustomSpellIcon[]>(),
             new Dictionary<(int, string), SpellDefinition>(),
             new List<CustomSpellSchool>()
         );
@@ -73,6 +74,33 @@ namespace ClassicUO.Game.Data
         /// <returns>True when a custom spell has both this icon and this name.</returns>
         public static bool TryGetPictured(int gumpIcon, string name, out SpellDefinition? spell) =>
             _current.ByPicture.TryGetValue((gumpIcon, name.ToLowerInvariant()), out spell);
+
+        /// <summary>
+        /// The icon to draw a spell with on action bars, floating spell icons and spell search. For a custom spell
+        /// that is the picture this character's own spellbook last showed it with (<see cref="SpellIconMemory"/>),
+        /// else its first listed icon; for any other spell, its small icon untinted.
+        /// </summary>
+        /// <param name="spell">The spell; null gives no icon</param>
+        /// <returns>The gump graphic and client hue; graphic 0 when there is none.</returns>
+        public static CustomSpellIcon GetIcon(SpellDefinition? spell)
+        {
+            if (spell == null)
+                return default;
+
+            if (!_current.IconsById.TryGetValue(spell.ID, out CustomSpellIcon[]? icons) || icons.Length == 0)
+                return new CustomSpellIcon((ushort)spell.GumpIconSmallID, 0);
+
+            if (icons.Length > 1 && SpellIconMemory.TryGet(spell.ID, out int remembered))
+            {
+                foreach (CustomSpellIcon icon in icons)
+                {
+                    if (icon.Graphic == remembered)
+                        return icon;
+                }
+            }
+
+            return icons[0];
+        }
 
         /// <summary>
         /// Replaces the loaded schools with the ones in the client's Data folder and then the game data folder, the
@@ -168,18 +196,40 @@ namespace ClassicUO.Game.Data
                         continue;
                     }
 
-                    builder.Add(school.Name, ToDefinition(spell));
+                    CustomSpellIcon[] icons = ReadIcons(spell.Icons);
+                    builder.Add(school.Name, ToDefinition(spell, icons), icons);
                 }
             }
 
             Log.Trace($"Loaded custom spell schools from {path}");
         }
 
-        private static SpellDefinition ToDefinition(CustomSpellJson spell) => new SpellDefinition(
+        // Pictures with no graphic, or one beyond the gump range, are dropped
+        private static CustomSpellIcon[] ReadIcons(List<SpellIconJson?>? icons)
+        {
+            var read = new List<CustomSpellIcon>();
+
+            if (icons == null)
+                return read.ToArray();
+
+            foreach (SpellIconJson? icon in icons)
+            {
+                if (icon != null && icon.Gump > 0 && icon.Gump <= ushort.MaxValue)
+                    read.Add(new CustomSpellIcon((ushort)icon.Gump, ToClientHue(icon.Hue)));
+            }
+
+            return read.ToArray();
+        }
+
+        // The hue a server gumppic with this hue is drawn in (GumpPic's parsing: one more, and 2 or less is none)
+        private static ushort ToClientHue(int serverHue) =>
+            serverHue <= 1 || serverHue >= ushort.MaxValue ? (ushort)0 : (ushort)(serverHue + 1);
+
+        private static SpellDefinition ToDefinition(CustomSpellJson spell, CustomSpellIcon[] icons) => new SpellDefinition(
             spell.Name!,
             spell.Id,
-            spell.GumpIcon,
-            spell.SmallGumpIcon > 0 ? spell.SmallGumpIcon : spell.GumpIcon,
+            icons.Length > 0 ? icons[0].Graphic : 0,
+            icons.Length > 0 ? icons[0].Graphic : 0,
             spell.PowerWords ?? string.Empty,
             spell.ManaCost,
             spell.MinSkill,
@@ -195,16 +245,20 @@ namespace ClassicUO.Game.Data
         {
             public Snapshot(
                 Dictionary<int, SpellDefinition> byId,
+                Dictionary<int, CustomSpellIcon[]> iconsById,
                 Dictionary<(int, string), SpellDefinition> byPicture,
                 List<CustomSpellSchool> schools
             )
             {
                 ById = byId;
+                IconsById = iconsById;
                 ByPicture = byPicture;
                 Schools = schools;
             }
 
             public Dictionary<int, SpellDefinition> ById { get; }
+
+            public Dictionary<int, CustomSpellIcon[]> IconsById { get; }
 
             // Keyed by (icon, lower-case name)
             public Dictionary<(int, string), SpellDefinition> ByPicture { get; }
@@ -216,13 +270,14 @@ namespace ClassicUO.Game.Data
         private sealed class Builder
         {
             private readonly Dictionary<int, SpellDefinition> _byId = new Dictionary<int, SpellDefinition>();
+            private readonly Dictionary<int, CustomSpellIcon[]> _iconsById = new Dictionary<int, CustomSpellIcon[]>();
             private readonly Dictionary<int, string> _schoolOfId = new Dictionary<int, string>();
             private readonly List<(string Name, List<SpellDefinition> Spells)> _schools = new List<(string, List<SpellDefinition>)>();
 
             /// <summary>Definitions a later one with the same ID replaced</summary>
             public List<SpellDefinition> Replaced { get; } = new List<SpellDefinition>();
 
-            public void Add(string schoolName, SpellDefinition spell)
+            public void Add(string schoolName, SpellDefinition spell, CustomSpellIcon[] icons)
             {
                 if (_schoolOfId.TryGetValue(spell.ID, out string? oldSchool))
                 {
@@ -231,6 +286,7 @@ namespace ClassicUO.Game.Data
                 }
 
                 _byId[spell.ID] = spell;
+                _iconsById[spell.ID] = icons;
                 _schoolOfId[spell.ID] = schoolName;
                 SpellsOf(schoolName).Add(spell);
             }
@@ -248,12 +304,17 @@ namespace ClassicUO.Game.Data
 
                     foreach (SpellDefinition spell in spells)
                     {
-                        if (spell.GumpIconID > 0)
-                            byPicture.TryAdd((spell.GumpIconID, spell.Name.ToLowerInvariant()), spell);
+                        foreach (CustomSpellIcon icon in _iconsById[spell.ID])
+                            byPicture.TryAdd((icon.Graphic, spell.Name.ToLowerInvariant()), spell);
                     }
                 }
 
-                return new Snapshot(new Dictionary<int, SpellDefinition>(_byId), byPicture, schools);
+                return new Snapshot(
+                    new Dictionary<int, SpellDefinition>(_byId),
+                    new Dictionary<int, CustomSpellIcon[]>(_iconsById),
+                    byPicture,
+                    schools
+                );
             }
 
             private List<SpellDefinition> SpellsOf(string schoolName)
@@ -269,6 +330,20 @@ namespace ClassicUO.Game.Data
                 return created;
             }
         }
+    }
+
+    /// <summary>A gump graphic and the client hue to draw it in (0 for none)</summary>
+    public readonly struct CustomSpellIcon
+    {
+        public CustomSpellIcon(ushort graphic, ushort hue)
+        {
+            Graphic = graphic;
+            Hue = hue;
+        }
+
+        public ushort Graphic { get; }
+
+        public ushort Hue { get; }
     }
 
     /// <summary>A custom school's display name and spells, in file order; never modified once loaded</summary>

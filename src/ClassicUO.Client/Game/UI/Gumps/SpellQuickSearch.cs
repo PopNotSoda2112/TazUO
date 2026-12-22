@@ -114,7 +114,8 @@ public class SpellQuickSearch : NineSliceGump
             Spell = spell;
             icon?.Dispose();
             //Intential to only use height, these are square spell icons.
-            Add(icon = new GumpPic(0, 0, (ushort)spell.GumpIconSmallID, 0) { AcceptMouseInput = false, Width = Height, Height = Height });
+            CustomSpellIcon look = SpellsCustom.GetIcon(spell);
+            Add(icon = new GumpPic(0, 0, look.Graphic, look.Hue) { AcceptMouseInput = false, Width = Height, Height = Height });
             Color color = Color.White;
 
             switch (spell.TargetType)

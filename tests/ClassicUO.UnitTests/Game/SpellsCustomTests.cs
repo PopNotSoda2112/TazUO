@@ -18,9 +18,9 @@ public class SpellsCustomTests : IDisposable
 {
     private const string HOLY_MAN = """
         { "schools": [ { "name": "Holy Man", "spells": [
-            { "id": 782, "name": "Smite", "powerWords": "Percutiat", "gumpIcon": 2416,
+            { "id": 782, "name": "Smite", "powerWords": "Percutiat", "icons": [ { "gump": 2416, "hue": 1071 } ],
               "manaCost": 20, "minSkill": 40, "tithingCost": 80, "targetType": "Harmful" },
-            { "id": 775, "name": "Heavenly Light", "gumpIcon": 2409, "targetType": "Beneficial" },
+            { "id": 775, "name": "Heavenly Light", "icons": [ { "gump": 2409 } ], "targetType": "Beneficial" },
         ] } ] }
         """;
 
@@ -45,7 +45,7 @@ public class SpellsCustomTests : IDisposable
         SpellsCustom.TryGet(782, out SpellDefinition smite).Should().BeTrue();
         smite.PowerWords.Should().Be("Percutiat");
         smite.GumpIconID.Should().Be(2416);
-        smite.GumpIconSmallID.Should().Be(2416, "the small icon defaults to the icon");
+        smite.GumpIconSmallID.Should().Be(2416, "the small icon is the first icon too");
         smite.ManaCost.Should().Be(20);
         smite.MinSkill.Should().Be(40);
         smite.TithingCost.Should().Be(80);
@@ -182,6 +182,66 @@ public class SpellsCustomTests : IDisposable
     }
 
     [Fact]
+    public void GetIcon_GivesTheFirstIconInTheTintAServerPictureIsDrawnIn()
+    {
+        SpellsCustom.LoadFrom(Write("a.json", HOLY_MAN));
+        SpellsCustom.TryGet(782, out SpellDefinition smite);
+        SpellsCustom.TryGet(775, out SpellDefinition light);
+
+        SpellsCustom.GetIcon(smite).Graphic.Should().Be(2416);
+        SpellsCustom.GetIcon(smite).Hue.Should().Be(1072, "a server gumppic's hue is drawn one higher");
+        SpellsCustom.GetIcon(light).Hue.Should().Be(0);
+
+        SpellDefinition official = SpellsMagery.GetSpell(29);
+        SpellsCustom.GetIcon(official).Graphic.Should().Be((ushort)official.GumpIconSmallID);
+        SpellsCustom.GetIcon(official).Hue.Should().Be(0);
+        SpellsCustom.GetIcon(null).Graphic.Should().Be(0);
+    }
+
+    [Fact]
+    public void TryGetPictured_FindsASpellByAnyOfItsIconsAndDropsUnusableOnes()
+    {
+        SpellsCustom.LoadFrom(Write("e.json", ELEMENTAL));
+
+        foreach (int icon in new[] { 11477, 11509, 11541, 11573 })
+            SpellsCustom.TryGetPictured(icon, "Elemental Armor", out _).Should().BeTrue($"icon {icon} is one of its pictures");
+
+        SpellsCustom.TryGetPictured(0, "Elemental Armor", out _).Should().BeFalse();
+        SpellsCustom.TryGet(301, out SpellDefinition spell);
+        spell.GumpIconID.Should().Be(11477, "the unusable icons listed first were dropped");
+    }
+
+    [Fact]
+    public void GetIcon_PrefersTheIconThisCharactersBookShowed()
+    {
+        SpellsCustom.LoadFrom(Write("e.json", ELEMENTAL));
+        SpellsCustom.TryGet(301, out SpellDefinition armor);
+        string fire = Path.Combine(_folder, "fire-mage"), water = Path.Combine(_folder, "water-mage");
+        Directory.CreateDirectory(fire);
+        Directory.CreateDirectory(water);
+
+        try
+        {
+            SetProfilePath(fire);
+            SpellsCustom.GetIcon(armor).Graphic.Should().Be(11477, "nothing is remembered yet");
+            SpellIconMemory.Remember(301, 11541);
+            SpellsCustom.GetIcon(armor).Graphic.Should().Be(11541);
+
+            SetProfilePath(water);
+            SpellsCustom.GetIcon(armor).Graphic.Should().Be(11477, "each character remembers its own");
+            SpellIconMemory.Remember(301, 12345);
+            SpellsCustom.GetIcon(armor).Graphic.Should().Be(11477, "a remembered icon the spell doesn't list is ignored");
+
+            SetProfilePath(fire);
+            SpellsCustom.GetIcon(armor).Graphic.Should().Be(11541, "read back from the character's file");
+        }
+        finally
+        {
+            SetProfilePath(null);
+        }
+    }
+
+    [Fact]
     public void EveryOfficialSpell_ResolvesBackToItself()
     {
         SpellsCustom.LoadFrom();
@@ -228,6 +288,16 @@ public class SpellsCustomTests : IDisposable
         slot.SpellId.Should().Be(301);
         slot.Spell.Should().BeSameAs(SpellDefinition.EmptySpell, "301 is not Bushido's 401, whatever the range lookup says");
     }
+
+    private const string ELEMENTAL = """
+        { "schools": [ { "name": "Elementalism", "spells": [
+            { "id": 301, "name": "Elemental Armor", "icons": [ { "gump": 0 }, { "gump": 70000 },
+              { "gump": 11477 }, { "gump": 11509 }, { "gump": 11541 }, { "gump": 11573 } ] }
+        ] } ] }
+        """;
+
+    private static void SetProfilePath(string path) =>
+        typeof(ClassicUO.Configuration.ProfileManager).GetProperty("ProfilePath")!.SetValue(null, path);
 
     private string Write(string name, string json)
     {
