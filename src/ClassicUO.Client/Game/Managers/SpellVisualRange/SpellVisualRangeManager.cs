@@ -163,6 +163,9 @@ namespace ClassicUO.Game.Managers.SpellVisualRange
         {
             if (!loaded || ProfileManager.CurrentProfile?.BeginSpellIndicatorOnCast != true) return;
 
+            // The cache is keyed by official spell IDs, which a custom spell may reuse for something else
+            if (SpellsCustom.Contains(spellIndex)) return;
+
             if (spellRangeCache.TryGetValue(spellIndex, out SpellRangeInfo spell)) SetCasting(spell);
         }
 

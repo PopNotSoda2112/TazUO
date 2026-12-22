@@ -97,7 +97,7 @@ namespace ClassicUO.Game.UI.Gumps
                     switch (type)
                     {
                         case CounterBarSlotType.Spell:
-                            return CounterBarSlot.FromSpell(SpellDefinition.FullIndexGetSpell(int.Parse(cellXml.GetAttribute("spellid"))));
+                            return ReadSpellSlot(int.Parse(cellXml.GetAttribute("spellid")));
                         case CounterBarSlotType.Macro:
                             return new CounterBarSlot { Type = CounterBarSlotType.Macro, MacroName = cellXml.GetAttribute("macroname") };
                         case CounterBarSlotType.Script:
@@ -118,7 +118,7 @@ namespace ClassicUO.Game.UI.Gumps
 
                 // Legacy: pre-parity saves stored a spell as a standalone "spellid" attribute alongside the gump graphic.
                 if (cellXml.HasAttribute("spellid"))
-                    return CounterBarSlot.FromSpell(SpellDefinition.FullIndexGetSpell(int.Parse(cellXml.GetAttribute("spellid"))));
+                    return ReadSpellSlot(int.Parse(cellXml.GetAttribute("spellid")));
             }
             catch (FormatException e)
             {
@@ -127,6 +127,13 @@ namespace ClassicUO.Game.UI.Gumps
 
             return CounterBarSlot.Empty();
         }
+
+        // The saved ID is kept as is: a custom-school spell whose spellschools.json is missing this session would
+        // otherwise be dropped, or resolved by the official range lookup to a different spell, at the next save
+        private static CounterBarSlot ReadSpellSlot(int id) =>
+            id >= 1 && id <= ushort.MaxValue
+                ? new CounterBarSlot { Type = CounterBarSlotType.Spell, SpellId = id }
+                : CounterBarSlot.Empty();
 
         private static int ParseIntAttr(XmlElement xml, string attr, int fallback)
             => xml.HasAttribute(attr) && int.TryParse(xml.GetAttribute(attr), out int v) ? v : fallback;

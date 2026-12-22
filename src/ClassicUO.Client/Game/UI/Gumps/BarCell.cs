@@ -372,9 +372,16 @@ namespace ClassicUO.Game.UI.Gumps
             {
                 var entry = new ContextMenuItemEntry(label);
                 foreach (SpellDefinition spell in spells)
-                    entry.Add(new ContextMenuItemEntry(spell.GetLocalizedName(), () => SetSlot(CounterBarSlot.FromSpell(spell))));
+                {
+                    // An official spell whose ID a custom school took would store, show and cast the custom one
+                    if (!SpellsCustom.TryGet(spell.ID, out SpellDefinition custom) || ReferenceEquals(custom, spell))
+                        entry.Add(new ContextMenuItemEntry(spell.GetLocalizedName(), () => SetSlot(CounterBarSlot.FromSpell(spell))));
+                }
                 list.Add(entry);
             }
+
+            foreach (CustomSpellSchool school in SpellsCustom.Schools)
+                AddSchool(school.Name, school.Spells);
 
             AddSchool(TazLang.Get("spellschool_magery"), SpellsMagery.GetAllSpells.Values);
             AddSchool(TazLang.Get("spellschool_necromancy"), SpellsNecromancy.GetAllSpells.Values);

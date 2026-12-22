@@ -1011,6 +1011,34 @@ namespace ClassicUO.Game.Managers
             return null;
         }
 
+        /// <summary>
+        /// The topmost control at a screen point that a click would reach, ignoring one gump, such as the one being
+        /// dragged. While a modal gump is open only modal gumps count, as for clicks.
+        /// </summary>
+        /// <param name="position">Screen point</param>
+        /// <param name="excluded">Gump to look through</param>
+        /// <returns>The control, or null when only the game world is there.</returns>
+        public static IGui GetControlUnder(Point position, IGui excluded)
+        {
+            IGui control = null;
+            bool modalOpen = IsModalControlOpen();
+
+            for (LinkedListNode<IGui> node = Gumps.First; node != null; node = node.Next)
+            {
+                IGui gump = node.Value;
+
+                if (gump == excluded || modalOpen && !gump.IsModal || !gump.IsVisible || !gump.IsEnabled)
+                    continue;
+
+                gump.HitTest(position, ref control);
+
+                if (control != null)
+                    return control;
+            }
+
+            return null;
+        }
+
         public static void MakeTopMostGump(IGui gump)
         {
             MainThreadQueue.DebugAssertIsMt();

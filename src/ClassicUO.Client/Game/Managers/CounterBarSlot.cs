@@ -48,7 +48,19 @@ public class CounterBarSlot
 
     /// <summary>The resolved spell for spell slots, otherwise <see cref="SpellDefinition.EmptySpell"/>.</summary>
     [JsonIgnore]
-    public SpellDefinition Spell => Type == CounterBarSlotType.Spell ? SpellDefinition.FullIndexGetSpell(SpellId) : SpellDefinition.EmptySpell;
+    /// <summary>The slot's spell, or <see cref="SpellDefinition.EmptySpell"/> when nothing defines exactly its ID</summary>
+    public SpellDefinition Spell
+    {
+        get
+        {
+            if (Type != CounterBarSlotType.Spell)
+                return SpellDefinition.EmptySpell;
+
+            // The official lookup maps unknown IDs into a school's range (301 gives Bushido's 401)
+            SpellDefinition spell = SpellDefinition.FullIndexGetSpell(SpellId);
+            return spell.ID == SpellId ? spell : SpellDefinition.EmptySpell;
+        }
+    }
 
     /// <summary>The spell id for spell slots, or -1 for any other type (used to match cast events).</summary>
     [JsonIgnore]
@@ -289,6 +301,12 @@ public class CounterBarSlot
         switch (Type)
         {
             case CounterBarSlotType.Spell:
+                if (SpellsCustom.TryGet(SpellId, out SpellDefinition custom))
+                {
+                    text = custom.Name;
+                    return true;
+                }
+
                 int cliloc = GetSpellTooltip(SpellId);
                 text = cliloc != 0 ? Client.Game.UO.FileManager.Clilocs.GetString(cliloc) : string.Empty;
                 return cliloc != 0;

@@ -829,7 +829,10 @@ namespace ClassicUO.Game.UI.Gumps
             UIManager.AttemptDragControl(gump, true);
         }
 
-        private static UseSpellButtonGump GetSpellFloatingButton(int id)
+        /// <summary>The floating button already on screen for this spell, if any</summary>
+        /// <param name="id">The spell's ID</param>
+        /// <returns>The topmost such button, or null.</returns>
+        internal static UseSpellButtonGump GetSpellFloatingButton(int id)
         {
             for (LinkedListNode<IGui> i = UIManager.Gumps.Last; i != null; i = i.Previous)
             {
