@@ -60,6 +60,12 @@ namespace ClassicUO.Game.GameObjects
 
         private readonly Item[] _equippedLayers = new Item[30];
 
+        /// <summary>
+        /// The harmful effects on this creature, or null. The server sends the whole list each time it changes; ones past
+        /// their time stay until then, so check <see cref="MobileDebuff.IsActive"/>.
+        /// </summary>
+        public MobileDebuff[] Debuffs { get; set; }
+
         /// <summary>Serial bit the death packet sets on a mobile kept alive for its death animation.</summary>
         private const uint DYING_SERIAL_FLAG = 0x80000000;
 

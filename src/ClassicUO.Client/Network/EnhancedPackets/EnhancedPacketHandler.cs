@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ClassicUO.Configuration;
 using ClassicUO.Game;
 using ClassicUO.Game.Data;
+using ClassicUO.Game.GameObjects;
 using ClassicUO.IO;
 using ClassicUO.Network.PacketHandlers.Helpers;
 using ClassicUO.Utility.Logging;
@@ -19,12 +20,11 @@ public class EnhancedPacketHandler
 
     static EnhancedPacketHandler()
     {
-        if (!Enabled)
-            return;
-        
+        // Always registered: Enabled belongs to the server, and the player may log in to another one
         Handler.Add(EnhancedPacketType.EnableEnhancedPacket, EnableEnhancedPacket);
         Handler.Add(EnhancedPacketType.DisableFeatures, DisableFeatures);
         Handler.Add(EnhancedPacketType.MobileScale, MobileScale);
+        Handler.Add(EnhancedPacketType.CreatureDebuffs, CreatureDebuffs);
     }
 
     /// <summary>
@@ -93,6 +93,15 @@ public class EnhancedPacketHandler
             return;
 
         ObjectHelpers.UpdateGameObject(world, serial, graphic, 0, 0, x, y, z, direction, hue, flags, 0, 0, 1, scale);
+    }
+
+    /// <summary>Replaces the harmful effects known for a creature; its health bar draws them</summary>
+    private static void CreatureDebuffs(World world, ref StackDataReader p, int version)
+    {
+        uint serial = p.ReadUInt32BE();
+
+        if (world.Mobiles.TryGetValue(serial, out Mobile mobile))
+            mobile.Debuffs = MobileDebuff.ReadList(ref p, MobileDebuff.Now, BuffTable.Table);
     }
 
     private readonly Dictionary<ushort, EnhancedOnPacketBufferReader> _handlers = new();

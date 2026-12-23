@@ -6,5 +6,8 @@ public enum EnhancedPacketType : ushort
     EnableEnhancedPacket,
     TazUO_Identifier,
     DisableFeatures,
-    MobileScale
+    MobileScale,
+
+    /// <summary>Frost and Ember's own: the harmful effects on a creature. Far from TazUO's numbers, so they can't clash.</summary>
+    CreatureDebuffs = 0x4645
 }

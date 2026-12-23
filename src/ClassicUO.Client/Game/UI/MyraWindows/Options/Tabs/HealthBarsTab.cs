@@ -69,6 +69,7 @@ public static class HealthBarsTab
         Profile profile = ProfileManager.CurrentProfile;
 
         string usePartyHealthBarsLabel = TazLang.Get("healthbar_usepartystyle", "Use party health bar style for party members");
+        string debuffTimersLabel = TazLang.Get("healthbar_debufftimers");
         string healCureAllLabel = TazLang.Get("healthbar_healcureall", "Show heal/cure buttons on all health bars (except invulnerable)");
         string healCureFriendsLabel = TazLang.Get("healthbar_healcurefriends", "Show heal/cure buttons on friends list health bars");
         string healCurePetsLabel = TazLang.Get("healthbar_healcurepets", "Show heal/cure buttons on pet health bars");
@@ -89,6 +90,11 @@ public static class HealthBarsTab
                 usePartyHealthBarsLabel,
                 new Accessor<bool>(() => profile.UsePartyHealthBars),
                 search: new SearchMetadata(usePartyHealthBarsLabel, Keywords: [TazLang.Get("mog_kw_party"), TazLang.Get("mog_kw_healthbar")])
+            ),
+            Option.Checkbox(
+                debuffTimersLabel,
+                new Accessor<bool>(() => profile.ShowDebuffTimers),
+                search: new SearchMetadata(debuffTimersLabel, Keywords: [TazLang.Get("mog_kw_healthbar")])
             ),
             Option.Checkbox(
                 healCureAllLabel,

@@ -253,6 +253,24 @@ public class SpellsCustomTests : IDisposable
     }
 
     [Fact]
+    public void GetOfferedSpells_LeavesOutMysticismAndMasteryButScriptsAndIdsStillFindThem()
+    {
+        SpellsCustom.LoadFrom();
+        SpellDefinition[] searched = SpellDefinition.GetOfferedSpells();
+
+        searched.Should().NotIntersectWith(SpellsMysticism.GetAllSpells.Values);
+        searched.Should().NotIntersectWith(SpellsMastery.GetAllSpells.Values);
+        searched.Should().Contain(SpellsMagery.GetAllSpells.Values).And.Contain(SpellsSpellweaving.GetAllSpells.Values);
+
+        SpellDefinition.GetAllSpells().Should().Contain(SpellsMysticism.GetAllSpells.Values)
+            .And.Contain(SpellsMastery.GetAllSpells.Values, "scripts cast by name");
+
+        // Saved cells and macros find their spell by ID
+        SpellDefinition.FullIndexGetSpell(678).Should().NotBe(SpellDefinition.EmptySpell);
+        SpellDefinition.FullIndexGetSpell(701).Should().NotBe(SpellDefinition.EmptySpell);
+    }
+
+    [Fact]
     public void Schools_ReadBeforeAReloadStayUnchanged()
     {
         SpellsCustom.LoadFrom(Write("a.json", HOLY_MAN));

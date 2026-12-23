@@ -360,7 +360,9 @@ namespace ClassicUO.Game.UI.Gumps
                 (World.Instance,
                     ScreenCoordinateX - 20, ScreenCoordinateY - 90, (s) =>
                     {
-                        SetSlot(CounterBarSlot.FromSpell(s));
+                        // Enter with no match leaves the cell as it was
+                        if (s != null)
+                            SetSlot(CounterBarSlot.FromSpell(s));
                     }, true
                 )
             );
@@ -384,14 +386,8 @@ namespace ClassicUO.Game.UI.Gumps
             foreach (CustomSpellSchool school in SpellsCustom.Schools)
                 AddSchool(school.Name, school.Spells);
 
-            AddSchool(TazLang.Get("spellschool_magery"), SpellsMagery.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_necromancy"), SpellsNecromancy.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_chivalry"), SpellsChivalry.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_bushido"), SpellsBushido.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_ninjitsu"), SpellsNinjitsu.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_spellweaving"), SpellsSpellweaving.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_mysticism"), SpellsMysticism.GetAllSpells.Values);
-            AddSchool(TazLang.Get("spellschool_mastery"), SpellsMastery.GetAllSpells.Values);
+            foreach ((string nameKey, IEnumerable<SpellDefinition> spells) in OfficialSpellSchools.Offered)
+                AddSchool(TazLang.Get(nameKey), spells);
 
             return list;
         }

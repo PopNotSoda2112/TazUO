@@ -7,6 +7,7 @@ using ClassicUO.Utility;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ClassicUO.Utility.Logging;
@@ -256,19 +257,31 @@ namespace ClassicUO.Game.Data
         private static string WatchKey(SpellDefinition spell) =>
             !string.IsNullOrEmpty(spell.PowerWords) ? spell.PowerWords : !string.IsNullOrEmpty(spell.Name) ? spell.Name : null;
 
-        public static bool TryGetSpellFromName(string spellName, out SpellDefinition spell, bool partialMatch = true)
+        public static bool TryGetSpellFromName(string spellName, out SpellDefinition spell, bool partialMatch = true) =>
+            TryGetSpellFromName(spellName, GetAllSpells(), out spell, partialMatch);
+
+        /// <summary>Finds the first of the given spells with this name, in English or the client's language</summary>
+        /// <param name="spellName">The name, in any case</param>
+        /// <param name="spells">The spells to look through, in order</param>
+        /// <param name="spell">The spell found, or null</param>
+        /// <param name="partialMatch">Whether part of the name is enough</param>
+        /// <returns>True when one was found.</returns>
+        public static bool TryGetSpellFromName(
+            string spellName,
+            SpellDefinition[] spells,
+            out SpellDefinition spell,
+            bool partialMatch = true
+        )
         {
             spell = null;
 
             if (string.IsNullOrWhiteSpace(spellName))
                 return false;
 
-            var allSpells = GetAllSpells();
-
             if (partialMatch)
             {
                 string lower = spellName.ToLower();
-                foreach (SpellDefinition def in allSpells)
+                foreach (SpellDefinition def in spells)
                 {
                     if (def == null)
                         continue;
@@ -283,7 +296,7 @@ namespace ClassicUO.Game.Data
             }
             else
             {
-                foreach (SpellDefinition def in allSpells)
+                foreach (SpellDefinition def in spells)
                 {
                     if (def == null)
                         continue;
@@ -462,6 +475,13 @@ namespace ClassicUO.Game.Data
 
         /// <summary>Custom spells first, then the official spells no custom spell shadows</summary>
         public static SpellDefinition[] GetAllSpells() => SpellsCustom.MergeWith(GetOfficialSpells());
+
+        /// <summary>
+        /// <see cref="GetAllSpells"/> without the schools <see cref="OfficialSpellSchools"/> leaves out. For picking a
+        /// spell only: scripts and commands may name any spell.
+        /// </summary>
+        public static SpellDefinition[] GetOfferedSpells() =>
+            SpellsCustom.MergeWith(OfficialSpellSchools.Offered.SelectMany(school => school.Spells));
 
         private static SpellDefinition[] GetOfficialSpells() => [
                 .. SpellsMagery.GetAllSpells.Values,
