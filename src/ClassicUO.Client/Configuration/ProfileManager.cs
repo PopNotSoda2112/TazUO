@@ -127,6 +127,13 @@ namespace ClassicUO.Configuration
 
             ProfilePath = path;
 
+            // A character with no saved profile starts from the client package's starting profile, if it ships one
+            ShippedDefaultProfile.Seed(
+                path,
+                RootPath,
+                Path.Combine(CUOEnviroment.ExecutablePath, "Data", ShippedDefaultProfile.FOLDER_NAME)
+            );
+
             // Load through JsonSave (which recovers from the rotating backups), falling back to the
             // default.json template when the character has no saved profile yet.
             CurrentProfile = File.Exists(fileToLoad) ? Profile.Load() : NewFromDefault();
