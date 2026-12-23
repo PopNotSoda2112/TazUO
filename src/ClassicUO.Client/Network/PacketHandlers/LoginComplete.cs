@@ -30,6 +30,9 @@ internal static class LoginComplete
             if (Client.Game.UO.Version >= ClassicUO.Utility.ClientVersion.CV_306E)
                 AsyncNetClient.Socket.Send_ClientType();
 
+            if (EnhancedPacketHandler.Enabled)
+                AsyncNetClient.Socket.Send_CreatureDebuffsRequest();
+
             if (Client.Game.UO.Version >= ClassicUO.Utility.ClientVersion.CV_305D)
                 AsyncNetClient.Socket.Send_ClientViewRange(world.ClientViewRange);
 

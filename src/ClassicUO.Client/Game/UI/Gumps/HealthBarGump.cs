@@ -426,6 +426,10 @@ namespace ClassicUO.Game.UI.Gumps
 
             base.Draw(batcher, x, y);
 
+            // Beside the bar, so bars stacked above one another don't cover them
+            if (IsVisible && ProfileManager.CurrentProfile?.ShowDebuffTimers == true && World.Get(LocalSerial) is Mobile { IsDead: false } mobile)
+                DebuffStrip.Draw(batcher, mobile.Debuffs, new Rectangle(x, y, Width, Height));
+
             if (Keyboard.Alt && UIManager.MouseOverControl != null && (UIManager.MouseOverControl == this || UIManager.MouseOverControl.RootParent == this))
             {
                 Vector3 hueVector = ShaderHueTranslator.GetHueVector(0);

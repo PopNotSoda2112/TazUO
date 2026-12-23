@@ -16,8 +16,8 @@ namespace ClassicUO.Game.Managers
     /// The list hides how each is saved: an official spell is a <see cref="MacroType.CastSpell"/> action with its
     /// fixed <see cref="MacroSubType"/>, which official TazUO also reads; a school spell is a
     /// <see cref="SchoolSpellMacro"/> action. Picking from the list turns the action into the right one. An official
-    /// spell whose ID a school spell uses is left out: the server would cast the school spell. So are Mysticism, which
-    /// R&amp;R lacks, and Mastery, which has its own action.
+    /// spell whose ID a school spell uses is left out: the server would cast the school spell. So are the schools
+    /// <see cref="OfficialSpellSchools"/> leaves out.
     /// </remarks>
     public static class CastSpellChoices
     {
@@ -93,14 +93,9 @@ namespace ClassicUO.Game.Managers
                 schools.Add((school.Name, Sorted(school.Name, school.Spells, null)));
 
             Dictionary<int, MacroSubType> officialSubs = OfficialSubTypes();
-            AddOfficial(schools, "spellschool_magery", SpellsMagery.GetAllSpells.Values, officialSubs);
-            AddOfficial(schools, "spellschool_necromancy", SpellsNecromancy.GetAllSpells.Values, officialSubs);
-            AddOfficial(schools, "spellschool_chivalry", SpellsChivalry.GetAllSpells.Values, officialSubs);
-            AddOfficial(schools, "spellschool_bushido", SpellsBushido.GetAllSpells.Values, officialSubs);
-            AddOfficial(schools, "spellschool_ninjitsu", SpellsNinjitsu.GetAllSpells.Values, officialSubs);
-            AddOfficial(schools, "spellschool_spellweaving", SpellsSpellweaving.GetAllSpells.Values, officialSubs);
 
-            // Not Mysticism: R&R has none, so its spells would only fail. Hard-coded: the client can't ask the server.
+            foreach ((string nameKey, IEnumerable<SpellDefinition> spells) in OfficialSpellSchools.Offered)
+                AddOfficial(schools, nameKey, spells, officialSubs);
 
             schools.Sort((first, second) => StringComparer.OrdinalIgnoreCase.Compare(first.Name, second.Name));
 

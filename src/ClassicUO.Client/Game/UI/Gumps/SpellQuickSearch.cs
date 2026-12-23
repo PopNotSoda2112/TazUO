@@ -60,8 +60,10 @@ public class SpellQuickSearch : NineSliceGump
 
         if(searchField?.Text.Length > 0)
         {
-            if (SpellDefinition.TryGetSpellFromName(searchField?.Text, out SpellDefinition spell))
+            if (SpellDefinition.TryGetSpellFromName(searchField?.Text, SpellDefinition.GetOfferedSpells(), out SpellDefinition spell))
                 spellDisplay.SetSpell(spell);
+            else
+                spellDisplay.ClearSpell(); // Enter would use the previous match
         }
         else
         {
