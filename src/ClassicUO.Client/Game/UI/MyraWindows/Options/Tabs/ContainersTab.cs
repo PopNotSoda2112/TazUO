@@ -65,6 +65,12 @@ public static class ContainersTab
                     search: new SearchMetadata(TazLang.Get("mog_tazuo_corpsecontainerstyle"), Keywords: [TazLang.Get("mog_kw_corpse"), TazLang.Get("mog_kw_style"), TazLang.Get("mog_kw_container")])
                 ),
                 GetTransmogrifyGlowGroup(profile),
+                Option.Checkbox(
+                    TazLang.Get("mog_containers_transmogrifywithoutasking"),
+                    new Accessor<bool>(() => profile.TransmogrifyWithoutAsking),
+                    TazLang.Get("mog_containers_transmogrifywithoutasking_tooltip"),
+                    search: new SearchMetadata(TazLang.Get("mog_containers_transmogrifywithoutasking"), Keywords: [TazLang.Get("mog_kw_container")])
+                ),
                 GetSingleClickLootGroup(profile),
                 GetLowContrastHighlightGroup()
             )

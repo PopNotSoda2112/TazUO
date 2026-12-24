@@ -568,7 +568,10 @@ namespace ClassicUO.Configuration
         /// <summary>Whether gear glows in containers while its look is missing from the transmogrify wardrobe</summary>
         public bool TransmogrifyGlow { get; set => SetProperty(ref field, value); }
 
-        /// <summary>How strong that glow is, in percent</summary>
+        /// <summary>Whether our server consumes gear for its look without the usual question</summary>
+        public bool TransmogrifyWithoutAsking { get; set => SetProperty(ref field, value); }
+
+        /// <summary>How strong the transmogrify glow is, in percent</summary>
         public int TransmogrifyGlowStrength { get; set => SetProperty(ref field, value); } = 25;
 
         public bool GridHighlightLowContrastItems { get; set => SetProperty(ref field, value); } = false;
