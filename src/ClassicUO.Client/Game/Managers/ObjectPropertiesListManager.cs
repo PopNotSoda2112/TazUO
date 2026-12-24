@@ -151,6 +151,25 @@ namespace ClassicUO.Game.Managers
             return requireAll;
         }
 
+        /// <summary>Whether the player is keeping this item safe with Frost and Ember's <c>[keep</c> command</summary>
+        /// <param name="serial">The item's serial</param>
+        /// <returns>True when its tooltip says so; false until the tooltip has arrived.</returns>
+        public bool IsKept(uint serial)
+        {
+            if (!MatchClilocs(serial, true, ClilocValues.BracketedNote))
+                return false;
+
+            // The whole line has to match: other notes share the cliloc, and an engraving can contain the word.
+            // Frost and Ember's cliloc file shows the note without the brackets of the original one.
+            foreach (ReadOnlySpan<char> line in _itemsProperties[serial].Data.AsSpan().EnumerateLines())
+            {
+                if (line is "Kept" or "[Kept]")
+                    return true;
+            }
+
+            return false;
+        }
+
         public int GetNameCliloc(uint serial)
         {
             if (_itemsProperties.TryGetValue(serial, out ItemProperty p))

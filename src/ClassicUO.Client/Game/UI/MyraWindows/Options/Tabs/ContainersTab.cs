@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ClassicUO.Common;
 using ClassicUO.Configuration;
+using ClassicUO.Game.Data;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Game.UI.Gumps;
@@ -48,6 +49,14 @@ public static class ContainersTab
                     "mog_containerstyleopt_",
                     search: new SearchMetadata(TazLang.Get("mog_general_containerstyle"), Keywords: [TazLang.Get("mog_kw_container"), TazLang.Get("mog_kw_style")])
                 ),
+                GetOwnStyleOption(
+                    "mog_containers_backpackwindow",
+                    new Accessor<ContainerStyleOverride>(() => profile.BackpackContainerStyle, v => profile.BackpackContainerStyle = v)
+                ),
+                GetOwnStyleOption(
+                    "mog_containers_bankwindow",
+                    new Accessor<ContainerStyleOverride>(() => profile.BankContainerStyle, v => profile.BankContainerStyle = v)
+                ),
                 Option.LComboBox(
                     TazLang.Get("mog_tazuo_corpsecontainerstyle"),
                     new Accessor<CorpseContainerStyle>(() => profile.CorpseContainerStyle, v => profile.CorpseContainerStyle = v),
@@ -55,10 +64,53 @@ public static class ContainersTab
                     TazLang.Get("mog_tazuo_tooltipcorpsecontainerstyle"),
                     search: new SearchMetadata(TazLang.Get("mog_tazuo_corpsecontainerstyle"), Keywords: [TazLang.Get("mog_kw_corpse"), TazLang.Get("mog_kw_style"), TazLang.Get("mog_kw_container")])
                 ),
+                GetSingleClickLootGroup(profile),
                 GetLowContrastHighlightGroup()
             )
             .WithSearch(new SearchMetadata(TazLang.Get("mog_containers_labelgeneral"), Tags: [TazLang.Get("mog_kw_container")], Keywords: [TazLang.Get("mog_kw_container"), TazLang.Get("mog_kw_style")]));
     }
+
+    /// <summary>The window style of one container that has its own option</summary>
+    private static OptionEntry GetOwnStyleOption(string labelKey, Accessor<ContainerStyleOverride> style) =>
+        Option.LComboBox(
+            TazLang.Get(labelKey),
+            style,
+            "mog_containerstyleoverride_",
+            TazLang.Get("mog_containers_ownwindow_tooltip"),
+            search: new SearchMetadata(TazLang.Get(labelKey), Keywords: [TazLang.Get("mog_kw_container"), TazLang.Get("mog_kw_style"), TazLang.Get("mog_kw_grid")])
+        );
+
+    /// <summary>Where a single click loots, and which odd kinds of item it takes along with the ordinary ones</summary>
+    private static OptionFragment GetSingleClickLootGroup(Profile profile) =>
+        OptionsUi.VisualContainer(
+            new VisualContainerProps { LabelText = TazLang.Get("mog_containers_labelsingleclickloot") },
+            GetSingleClickLootOption("mog_containers_singleclickcorpses", new Accessor<bool>(() => profile.CorpseSingleClickLoot)),
+            GetSingleClickLootOption("mog_containers_singleclickcontainers", new Accessor<bool>(() => profile.ContainerSingleClickLoot)),
+            GetSingleClickLootKindOption(profile, SingleClickLootKinds.Books),
+            GetSingleClickLootKindOption(profile, SingleClickLootKinds.Quivers),
+            GetSingleClickLootKindOption(profile, SingleClickLootKinds.Unidentified),
+            GetSingleClickLootKindOption(profile, SingleClickLootKinds.ClosedContainers),
+            GetSingleClickLootKindOption(profile, SingleClickLootKinds.Bags)
+        );
+
+    private static OptionEntry GetSingleClickLootKindOption(Profile profile, SingleClickLootKinds kind) =>
+        GetSingleClickLootOption(
+            "mog_containers_singleclickkind_" + kind.ToString().ToLowerInvariant(),
+            new Accessor<bool>(
+                () => profile.SingleClickLootKinds.HasFlag(kind),
+                included => profile.SingleClickLootKinds = included
+                    ? profile.SingleClickLootKinds | kind
+                    : profile.SingleClickLootKinds & ~kind
+            )
+        );
+
+    private static OptionEntry GetSingleClickLootOption(string labelKey, Accessor<bool> enabled) =>
+        Option.Checkbox(
+            TazLang.Get(labelKey),
+            enabled,
+            TazLang.Get(labelKey + "_tooltip"),
+            search: new SearchMetadata(TazLang.Get(labelKey), Keywords: [TazLang.Get("mog_kw_container"), TazLang.Get("mog_kw_loot")])
+        );
 
     /// <summary>Shared by grid and original containers, so it lives with the general options.</summary>
     private static OptionFragment GetLowContrastHighlightGroup()

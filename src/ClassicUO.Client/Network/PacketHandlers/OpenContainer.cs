@@ -19,21 +19,6 @@ internal static class OpenContainer
     private static bool CorpseUsesOldGridLoot(CorpseContainerStyle style) =>
         style is CorpseContainerStyle.OldGridLoot or CorpseContainerStyle.OldGridLootAndContainer;
 
-    /// <summary>
-    ///     Determines whether a newly opened container/corpse should use a grid container gump.
-    ///     Corpses follow their dedicated <see cref="CorpseContainerStyle"/>; the "old grid loot + container"
-    ///     mode falls back to the global <see cref="ContainerStyle"/> for the accompanying container.
-    /// </summary>
-    private static bool ShouldUseGridContainer(Profile profile, bool isCorpse) =>
-        isCorpse
-            ? profile.CorpseContainerStyle switch
-            {
-                CorpseContainerStyle.Grid => true,
-                CorpseContainerStyle.Original => false,
-                _ => profile.ContainerStyle == ContainerStyle.Grid
-            }
-            : profile.ContainerStyle == ContainerStyle.Grid;
-
     public static void Receive(World world, ref StackDataReader p)
     {
         if (world.Player == null)
@@ -172,12 +157,16 @@ internal static class OpenContainer
                     )
                         UpdateLargeContainerGraphics(ref graphic);
 
-                    bool useGridContainer = ShouldUseGridContainer(ProfileManager.CurrentProfile, item.IsCorpse);
+                    bool useGridContainer = ContainerStyleChoices.OpensAsGrid(world, item);
 
-                    if (useGridContainer && graphic != 0x091A)
+                    if (useGridContainer && !ContainerGump.IsGameBoard(graphic))
+                    {
+                        UIManager.GetGump<ContainerGump>(serial)?.Dispose();
                         GridContainer.OpenOrUpdate(serial, graphic);
+                    }
                     else
                     {
+                        UIManager.GetGump<GridContainer>(serial)?.Dispose();
                         ContainerGump container = UIManager.GetGump<ContainerGump>(serial);
                         bool playsound = false;
                         int x, y;
@@ -199,7 +188,7 @@ internal static class OpenContainer
 
                         UIManager.Add
                         (
-                            new ContainerGump(world, item, graphic, playsound)
+                            new ContainerGump(world, item, graphic, playsound, !ContainerGump.IsGameBoard(graphic))
                             {
                                 X = x, Y = y, InvalidateContents = true
                             }
@@ -374,10 +363,11 @@ internal static class OpenContainer
 
                     }
 
-                    bool useGridContainer = ShouldUseGridContainer(ProfileManager.CurrentProfile, item.IsCorpse);
+                    bool canBeGrid = !canuse && !isvendor && !ContainerGump.IsGameBoard(graphic);
 
-                    if (useGridContainer && !canuse && !isvendor && graphic != 0x091A)
+                    if (ContainerStyleChoices.OpensAsGrid(world, item) && canBeGrid)
                     {
+                        UIManager.GetGump<ContainerGump>(serial)?.Dispose();
                         GridContainer.OpenOrUpdate(serial, graphic);
                     }
                     else
@@ -388,6 +378,7 @@ internal static class OpenContainer
                         if (graphic == 1009 || graphic == 20724 || graphic == 1081 || graphic == 1278 || graphic == 2417 || (graphic >= 1060 && graphic <= 1068) || (graphic >= 1071 && graphic <= 1079) || (graphic >= 1258 && graphic <= 1270) || (graphic >= 1282 && graphic <= 1291) || (graphic >= 1071 && graphic <= 1079))
                             graphic -= 1000;
 
+                        UIManager.GetGump<GridContainer>(serial)?.Dispose();
                         ContainerGump container = UIManager.GetGump<ContainerGump>(serial);
                         bool playsound = false;
                         int x, y;
@@ -409,7 +400,7 @@ internal static class OpenContainer
 
                         UIManager.Add
                         (
-                            new ContainerGump(world, item, graphic, playsound)
+                            new ContainerGump(world, item, graphic, playsound, canBeGrid)
                             {
                                 X = x,
                                 Y = y,

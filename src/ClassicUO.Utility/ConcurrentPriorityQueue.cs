@@ -55,6 +55,23 @@ public class ConcurrentPriorityQueue<TElement, TPriority>
     /// <param name="predicate">Return true to remove the item.</param>
     public void RemoveWhere(Predicate<TElement> predicate) => Retain((element, _) => !predicate(element));
 
+    /// <summary>Whether any queued item matches <paramref name="predicate"/></summary>
+    /// <param name="predicate">Return true for a match.</param>
+    /// <returns>True when there is one.</returns>
+    public bool Any(Predicate<TElement> predicate)
+    {
+        lock (_lock)
+        {
+            foreach ((TElement element, _) in _queue.UnorderedItems)
+            {
+                if (predicate(element))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
     private void Retain(Func<TElement, TPriority, bool> keep)
     {
         lock (_lock)

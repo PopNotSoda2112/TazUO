@@ -77,7 +77,8 @@ public readonly struct MoveRequest
 
             if (backpack == null) return null;
 
-            uint bag = ProfileManager.CurrentProfile.GrabBagSerial == 0 ? backpack.Serial : ProfileManager.CurrentProfile.GrabBagSerial;
+            uint grabBag = ProfileManager.CurrentProfile.GrabBagSerial;
+            uint bag = World.Instance.Items.Contains(grabBag) ? grabBag : backpack.Serial;
 
             return new(item.Serial, bag, item.Amount);
         }

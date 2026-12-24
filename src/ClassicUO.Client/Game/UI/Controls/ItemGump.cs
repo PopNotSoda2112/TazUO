@@ -325,10 +325,50 @@ namespace ClassicUO.Game.UI.Controls
         public override void OnMouseUp(int x, int y, MouseButtonType button)
         {
             SelectedObject.Object = _gump.World.Get(LocalSerial);
+
+            if (button == MouseButtonType.Left && TryLootWithClick())
+                return;
+
             base.OnMouseUp(x, y, button);
         }
 
         public override void OnMouseOver(int x, int y) => SelectedObject.Object = _gump.World.Get(LocalSerial);
+
+        /// <summary>Loots the item when single-click looting is on and this was a plain click, not a drag or a drop</summary>
+        private bool TryLootWithClick()
+        {
+            if (_gump is not ContainerGump window || ContainerGump.IsGameBoard(window.Graphic))
+                return false;
+
+            if (
+                Client.Game.UO.GameCursor.ItemHold.Enabled
+                || _gump.World.TargetManager.IsTargeting
+                || Keyboard.Ctrl
+                || Keyboard.Alt
+                || Keyboard.Shift
+            )
+            {
+                return false;
+            }
+
+            Point offset = Mouse.LDragOffset;
+
+            // Holding a stack still opens the split menu, and letting go of the button then isn't a click
+            if (
+                Math.Abs(offset.X) >= Constants.MIN_PICKUP_DRAG_DISTANCE_PIXELS
+                || Math.Abs(offset.Y) >= Constants.MIN_PICKUP_DRAG_DISTANCE_PIXELS
+                || UIManager.GetGump<SplitMenuGump>(LocalSerial) != null
+            )
+            {
+                return false;
+            }
+
+            World world = _gump.World;
+
+            return world.Items.Get(LocalSerial) is { } item
+                && SingleClickLoot.IsOnFor(world, world.Items.Get(window.LocalSerial))
+                && SingleClickLoot.TryLoot(world, item);
+        }
 
         private bool CanPickup()
         {
@@ -378,7 +418,7 @@ namespace ClassicUO.Game.UI.Controls
                 && container != _gump.World.Player.Backpack
             )
             {
-                GameActions.GrabItem(_gump.World, LocalSerial, item.Amount);
+                SingleClickLoot.QueueLoot(item);
             }
             else
             {

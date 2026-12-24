@@ -286,7 +286,7 @@ public class GridItem : Control
             !_item.IsLocked &&
             _item.IsLootable)
         {
-            GameActions.GrabItem(_world, _item, _item.Amount);
+            SingleClickLoot.QueueLoot(_item);
         }
         else if (_gridContainer.IsMultiMove && _item != null)
         {
@@ -429,12 +429,10 @@ public class GridItem : Control
         if (Math.Abs(offset.X) >= Constants.MIN_PICKUP_DRAG_DISTANCE_PIXELS || Math.Abs(offset.Y) >= Constants.MIN_PICKUP_DRAG_DISTANCE_PIXELS)
             return;
 
-        if ((_gridContainer.IsCorpse && _profile.CorpseSingleClickLoot) || _gridContainer.QuickLootThisContainer)
-        {
-            ObjectActionQueue.Instance.Enqueue(ObjectActionQueueItem.QuickLoot(_item), ActionPriority.MoveItem);
-            Mouse.CancelDoubleClick = true;
-        }
-        else if (_world.ClientFeatures.TooltipsEnabled)
+        if (_gridContainer.QuickLootThisContainer && SingleClickLoot.TryLoot(_world, _item))
+            return;
+
+        if (_world.ClientFeatures.TooltipsEnabled)
         {
             _world.DelayedObjectClickManager.Set(_item.Serial, _gridContainer.X, _gridContainer.Y - 80, Time.Ticks + Mouse.MOUSE_DELAY_DOUBLE_CLICK);
         }
