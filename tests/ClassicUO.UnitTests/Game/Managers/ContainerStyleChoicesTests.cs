@@ -65,6 +65,8 @@ public class ContainerStyleChoicesTests
     }
 
     [Theory]
+    [InlineData("Weight: 1 stone\n<BASEFONT COLOR=#FF0000>[Kept]</BASEFONT>\nDurability 5 / 5", (int)ClilocValues.BracketedNote, true)] // in red
+    [InlineData("<BASEFONT COLOR=#FF0000>[Magic]</BASEFONT>", (int)ClilocValues.BracketedNote, false)] // another coloured note
     [InlineData("Weight: 1 stone\nKept", (int)ClilocValues.BracketedNote, true)] // Frost and Ember's cliloc file
     [InlineData("Weight: 1 stone\n[Kept]", (int)ClilocValues.BracketedNote, true)] // the original one
     [InlineData("Kept", 1072788, false)] // the words alone, such as an engraving

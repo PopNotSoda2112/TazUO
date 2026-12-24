@@ -163,11 +163,20 @@ namespace ClassicUO.Game.Managers
             // Frost and Ember's cliloc file shows the note without the brackets of the original one.
             foreach (ReadOnlySpan<char> line in _itemsProperties[serial].Data.AsSpan().EnumerateLines())
             {
-                if (line is "Kept" or "[Kept]")
+                if (WithoutColour(line) is "Kept" or "[Kept]")
                     return true;
             }
 
             return false;
+        }
+
+        /// <summary>The text of a line that is coloured as a whole, or the line itself when it isn't</summary>
+        private static ReadOnlySpan<char> WithoutColour(ReadOnlySpan<char> line)
+        {
+            int start = line.IndexOf('>') + 1;
+            int end = line.LastIndexOf('<');
+
+            return line.StartsWith("<") && end >= start ? line[start..end] : line;
         }
 
         public int GetNameCliloc(uint serial)
