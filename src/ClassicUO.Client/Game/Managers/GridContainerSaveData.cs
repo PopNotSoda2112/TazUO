@@ -304,6 +304,32 @@ public class GridContainerSaveData
         _entries[container.LocalSerial] = entry;
     }
 
+    /// <summary>Marks a container as in use, so its entry isn't dropped as inactive</summary>
+    /// <param name="serial">The container's serial</param>
+    /// <returns>Its entry, or null when nothing is saved for it.</returns>
+    public GridContainerEntry Touch(uint serial)
+    {
+        if (!_entries.TryGetValue(serial, out GridContainerEntry entry))
+            return null;
+
+        entry.LastOpened = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        return entry;
+    }
+
+    /// <summary>Saves which view a container opens in, even when it is empty</summary>
+    /// <param name="serial">The container's serial</param>
+    /// <param name="original">True for the original window, false for the grid</param>
+    /// <param name="entry">The entry its open grid holds, which may not be saved yet; null when there is none</param>
+    public void SetOriginalView(uint serial, bool original, GridContainerEntry entry = null)
+    {
+        entry ??= _entries.TryGetValue(serial, out GridContainerEntry saved) ? saved : new GridContainerEntry();
+        entry.Serial = serial;
+        entry.UseOriginalContainer = original;
+        _entries[serial] = entry;
+        Touch(serial);
+    }
+
     public GridContainerEntry GetContainer(uint serial)
     {
         if (_entries.TryGetValue(serial, out GridContainerEntry entry))
@@ -340,7 +366,7 @@ public class GridContainerEntry
     /// <summary>
     /// The container's gump style preference.
     /// <br/>
-    /// When null, the container should be opened in accordance to the <see cref="Profile.GridContainersDefaultToOldStyleView"/> setting
+    /// When null, the container opens as <see cref="ContainerStyleChoices"/> decides from the options
     /// </summary>
     [JsonPropertyName("og")] public bool? UseOriginalContainer { get; set; }
 
@@ -411,9 +437,6 @@ public class GridContainerEntry
         // Store the full height, not the minimized height
         Height = container.IsMinimized ? container.HeightBeforeMinimize : container.Height;
         SetPositionForState(container.X, container.Y, container.IsMinimized);
-        // If the container was given a new explicit preference, use it, otherwise, use whatever we already have stored.
-        // Null is also fine here and indicates a 'default', ergo, go with the profile's `GridContainersDefaultToOldStyleView` settings
-        UseOriginalContainer = container.UseOldContainerStyle ?? container.GridContainerEntry.UseOriginalContainer;
         AutoSort = container.AutoSortContainer;
         BandsDisabled = container.BandsDisabledForContainer;
         HighlightsDisabled = container.HighlightsDisabledForContainer;

@@ -50,6 +50,8 @@ namespace ClassicUO.Game.UI.Gumps
 
         private void OnListViewOplReceived(object sender, OPLEventArgs e)
         {
+            SortAgainIfKeptChanged(e.Serial);
+
             if (!IsListView)
                 return;
 

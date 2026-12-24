@@ -529,10 +529,11 @@ namespace ClassicUO.Game.UI.Gumps.GridContainers;
         ///
         /// </summary>
         /// <param name="search"></param>
+        /// <param name="shouldSort">Whether to sort them, rather than keep the order the server sent</param>
         /// <returns>List of items matching the search result, or all items if search is blank/profile does has hide search mode disabled</returns>
-        public List<Item> SearchResults(string search)
+        public List<Item> SearchResults(string search, bool shouldSort)
         {
-            UpdateItems(); //Why is this here? Because the server sends the container before it sends the data with it so sometimes we get empty containers without reloading the contents
+            UpdateItems(shouldSort); //Why is this here? Because the server sends the container before it sends the data with it so sometimes we get empty containers without reloading the contents
             if (search != "")
             {
                 if (ProfileManager.CurrentProfile.GridContainerSearchMode == 0) //Hide search mode
@@ -592,7 +593,7 @@ namespace ClassicUO.Game.UI.Gumps.GridContainers;
             return false;
         }
 
-        private void UpdateItems() => _containerContents = GetItemsInContainer(_world, _container, _gridContainer.SortMode, _gridContainer.AutoSortContainer);
+        private void UpdateItems(bool shouldSort) => _containerContents = GetItemsInContainer(_world, _container, _gridContainer.SortMode, shouldSort);
 
         public static List<Item> GetItemsInContainer(World world, Item container, GridSortMode sortMode = GridSortMode.GraphicAndHue, bool shouldSort = true)
         {
@@ -620,17 +621,19 @@ namespace ClassicUO.Game.UI.Gumps.GridContainers;
 
             if (shouldSort)
             {
+                IOrderedEnumerable<Item> keptFirst = contents.OrderBy(item => world.OPL.IsKept(item) ? 0 : 1);
+
                 if (sortMode == GridSortMode.Name) // Sort by name
                 {
-                    return contents.OrderBy(GetItemName).ThenBy(((x) => x.Amount)).ToList();
+                    return keptFirst.ThenBy(GetItemName).ThenBy(((x) => x.Amount)).ToList();
                 }
                 else if (sortMode == GridSortMode.Layer) // Sort by layer
                 {
-                    return contents.OrderBy((x) => x.ItemData.Layer).ThenBy((x) => x.Graphic).ThenBy((x) => x.Hue).ToList();
+                    return keptFirst.ThenBy((x) => x.ItemData.Layer).ThenBy((x) => x.Graphic).ThenBy((x) => x.Hue).ToList();
                 }
                 else // Default: Sort by graphic + hue
                 {
-                    return contents.OrderBy((x) => x.Graphic).ThenBy((x) => x.Hue).ToList();
+                    return keptFirst.ThenBy((x) => x.Graphic).ThenBy((x) => x.Hue).ToList();
                 }
             }
 
@@ -641,7 +644,7 @@ namespace ClassicUO.Game.UI.Gumps.GridContainers;
 
         private void SetupGridItemControls()
         {
-            UpdateItems();
+            UpdateItems(_gridContainer.AutoSortContainer);
             if (_containerContents.Count > 125)
                 _amount = _containerContents.Count;
 

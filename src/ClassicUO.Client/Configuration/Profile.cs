@@ -536,6 +536,11 @@ namespace ClassicUO.Configuration
         public bool ForceCenterAlignTooltipMobiles { get; set => SetProperty(ref field, value); } = true;
 
         public bool CorpseSingleClickLoot { get; set => SetProperty(ref field, value); }
+        public bool ContainerSingleClickLoot { get; set => SetProperty(ref field, value); }
+
+        /// <summary>Which of the less usual kinds of item a single click loots, besides ordinary ones</summary>
+        public SingleClickLootKinds SingleClickLootKinds { get; set => SetProperty(ref field, value); } =
+            SingleClickLootKinds.Books | SingleClickLootKinds.Quivers | SingleClickLootKinds.Unidentified | SingleClickLootKinds.ClosedContainers;
 
         public bool DisableSystemChat { get; set => SetProperty(ref field, value); }
 
@@ -548,6 +553,8 @@ namespace ClassicUO.Configuration
         #region GRID CONTAINER
 
         public ContainerStyle ContainerStyle { get; set => SetProperty(ref field, value); }
+        public ContainerStyleOverride BackpackContainerStyle { get; set => SetProperty(ref field, value); }
+        public ContainerStyleOverride BankContainerStyle { get; set => SetProperty(ref field, value); }
         public CorpseContainerStyle CorpseContainerStyle { get; set => SetProperty(ref field, value); }
 
         public bool GridContainersDefaultToOldStyleView { get; set => SetProperty(ref field, value); } = false;
@@ -669,7 +676,14 @@ namespace ClassicUO.Configuration
 
         public ushort MainWindowBackgroundHue { get; set => SetProperty(ref field, value); } = 1;
 
-        public int MoveMultiObjectDelay { get; set => SetProperty(ref field, value); } = 1000;
+        /// <summary>Milliseconds between two item actions, by default just over the half second our server asks for</summary>
+        public int MoveMultiObjectDelay { get; set => SetProperty(ref field, value); } = DEFAULT_OBJECT_DELAY;
+
+        /// <summary>Whether <see cref="AdoptFasterObjectDelay"/> has run, so it never undoes a later choice</summary>
+        public bool HasFasterObjectDelay { get; set => SetProperty(ref field, value); }
+
+        internal const int DEFAULT_OBJECT_DELAY = 600;
+        internal const int OLD_DEFAULT_OBJECT_DELAY = 1000;
 
         public bool SpellIcon_DisplayHotkey { get; set => SetProperty(ref field, value); } = true;
         public ushort SpellIcon_HotkeyHue { get; set => SetProperty(ref field, value); } = 1;
@@ -946,8 +960,21 @@ namespace ClassicUO.Configuration
 
         private long lastSave;
 
+        /// <summary>Moves a profile that still has the old default delay between item actions to the current one, once</summary>
+        internal void AdoptFasterObjectDelay()
+        {
+            if (HasFasterObjectDelay)
+                return;
+
+            if (MoveMultiObjectDelay == OLD_DEFAULT_OBJECT_DELAY)
+                MoveMultiObjectDelay = DEFAULT_OBJECT_DELAY;
+
+            HasFasterObjectDelay = true;
+        }
+
         internal void AfterLoad()
         {
+            AdoptFasterObjectDelay();
             MyraStyle.SetDefault(); //Also loaded here in case profile settings affect styling
 
             LastLoaded = DateTime.Now.ToUniversalTime().ToString();

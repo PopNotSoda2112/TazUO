@@ -74,15 +74,15 @@ public partial class GridContainer : ResizableGump
         public bool IsAutoLoot => (_hkAutoLoot ??= HotKeys.Get(HotKeyRegistrar.GridAutoLootId))?.IsPressed() ?? false;
         public bool IsLockSlot => (_hkLockSlot ??= HotKeys.Get(HotKeyRegistrar.GridLockSlotId))?.IsPressed() ?? false;
         public bool IsCompare => (_hkCompare ??= HotKeys.Get(HotKeyRegistrar.GridCompareId))?.IsPressed() ?? false;
-        public bool QuickLootThisContainer => _quickLootThisContainer;
+        public bool QuickLootThisContainer => _quickLootOverride ?? SingleClickLoot.IsOnFor(World, Container);
         #endregion
 
         #region private vars
         private Item Container => World.Items.Get(LocalSerial);
         private int _lastGridItemSize = GridItemSize;
         private int _lastWidth = GetWidth(), _lastHeight = GetHeight();
-        private bool _quickLootThisContainer;
-        public bool? UseOldContainerStyle;
+        private bool? _quickLootOverride; // the switch on the loot icon, for as long as this window is open
+        private readonly HashSet<uint> _keptWhenSorted = [];
         private bool _autoSortContainer;
         private bool _bandsDisabledForContainer;
         private bool _highlightsDisabledForContainer;
@@ -104,7 +104,7 @@ public partial class GridContainer : ResizableGump
             {
                 if (_isCorpse)
                     return TazLang.Get("gridcontainer_quickloot_corpse_tooltip_v2", new string[] { QuickLootStatus });
-                return TazLang.Get("gridcontainer_quickloot_container_tooltip_v2", new string[] { GetEnabledDisabledText(_quickLootThisContainer) });
+                return TazLang.Get("gridcontainer_quickloot_container_tooltip_v2", new string[] { GetEnabledDisabledText(QuickLootThisContainer) });
             }
 
         }
@@ -252,8 +252,6 @@ public partial class GridContainer : ResizableGump
 
             #region SET VARS
             _isCorpse = Container.IsCorpse || Container.Graphic == 0x0009;
-            if (useGridStyle != null)
-                UseOldContainerStyle = !useGridStyle;
 
             IsPlayerBackpack = LocalSerial == World.Player?.Backpack?.Serial;
 
@@ -321,7 +319,7 @@ public partial class GridContainer : ResizableGump
 
             UpdateContainerNameLabel();
 
-            if (ShouldUseOldContainerStyle())
+            if (!(useGridStyle ?? ContainerStyleChoices.OpensAsGrid(world, Container)))
             {
                 _skipSave = true; //Avoid unsaving item slots because they have not be set up yet
                 OpenOldContainer(local);
@@ -542,42 +540,6 @@ public partial class GridContainer : ResizableGump
         }
         #endregion
 
-        /// <summary>
-        ///     Checks whether the container should be opened in the 'old' style.
-        ///     <br />
-        ///     Container style is determined, in order, by:
-        ///     <list type="number">
-        ///         <item>Explicit open request (such as when clicking the `Return to grid container view` button</item>
-        ///         <item>The value of the container's <see cref="GridContainerEntry.UseOriginalContainer" /> (if exists)</item>
-        ///         <item>The global preference in <see cref="Profile.GridContainersDefaultToOldStyleView" /></item>
-        ///     </list>
-        /// </summary>
-        /// <returns></returns>
-        private bool ShouldUseOldContainerStyle()
-        {
-            // If the container has no stored preference and was not opened in a specific mode, use the global default
-            if (_gridContainerEntry.UseOriginalContainer == null && UseOldContainerStyle == null)
-            {
-                // Corpses can override the global "open all containers in original style" preference
-                // via their own dedicated setting.
-                if (_isCorpse)
-                {
-                    switch (ProfileManager.CurrentProfile.CorpseContainerStyle)
-                    {
-                        case CorpseContainerStyle.Grid: return false;
-                        case CorpseContainerStyle.Original: return true;
-                        // CorpseContainerStyle.OldGridLoot falls through to the global default
-                    }
-                }
-
-                return ProfileManager.CurrentProfile.GridContainersDefaultToOldStyleView;
-            }
-
-            // Next, if the open request was made with a specific mode (i.e., useGridStyle != nul), use that,
-            // otherwise, fallback to the stored preference (which, if we got here is *not* null, or we'd fall into the default case above)
-            return UseOldContainerStyle ?? _gridContainerEntry.UseOriginalContainer.Value;
-        }
-
         public override GumpType GumpType => GumpType.GridContainer;
 
         /// <summary>Height of the container when minimized (just the label area plus borders).</summary>
@@ -647,7 +609,10 @@ public partial class GridContainer : ResizableGump
             var control = new ContextMenuControl(this);
             control.Add(new ContextMenuItemEntry(TazLang.Get("gridcontainer_openoriginal", "Open Original View"), () =>
             {
-                UseOldContainerStyle = true;
+                if (Container == null)
+                    return;
+
+                ContainerStyleChoices.Remember(World, Container, false, _gridContainerEntry);
                 OpenOldContainer(LocalSerial);
             }));
 
@@ -766,7 +731,7 @@ public partial class GridContainer : ResizableGump
             if (_isCorpse)
                 ProfileManager.CurrentProfile.CorpseSingleClickLoot ^= true;
             else
-                _quickLootThisContainer ^= true;
+                _quickLootOverride = !QuickLootThisContainer;
 
             _quickDropBackpack.SetTooltip(QuickLootTooltip);
         }
@@ -1060,6 +1025,9 @@ public partial class GridContainer : ResizableGump
 
         private void OpenOldContainer(uint serial)
         {
+            Item opening = Container;
+            bool wasOpened = opening.Opened;
+
             UIManager.GetGump<ContainerGump>(serial)?.Dispose();
 
             ushort graphic = _originalContainerItemGraphic;
@@ -1101,7 +1069,7 @@ public partial class GridContainer : ResizableGump
 
             World.ContainerManager.CalculateContainerPosition(serial, graphic);
 
-            var container = new ContainerGump(World, this.Container.Serial, graphic, true, true)
+            var container = new ContainerGump(World, opening.Serial, graphic, true, true)
             {
                 X = World.ContainerManager.X,
                 Y = World.ContainerManager.Y,
@@ -1110,6 +1078,9 @@ public partial class GridContainer : ResizableGump
 
             UIManager.Add(container);
             Dispose();
+
+            // Closing a window marks its container closed, but this one is still open in its original window
+            opening.Opened = wasOpened;
         }
 
         private void UpdateItems(bool overrideSort = false)
@@ -1120,18 +1091,50 @@ public partial class GridContainer : ResizableGump
                 return;
             }
 
-            if (_autoSortContainer)
-                overrideSort = true;
+            bool sort = overrideSort || _autoSortContainer;
+            bool hidesOthers = (ProfileManager.CurrentProfile is null || ProfileManager.CurrentProfile.GridContainerSearchMode == 0) && !string.IsNullOrEmpty(_searchBox.Text);
 
-            List<Item> sortedContents = (ProfileManager.CurrentProfile is null || ProfileManager.CurrentProfile.GridContainerSearchMode == 0) && !string.IsNullOrEmpty(_searchBox.Text)
-                ? SlotManager.SearchResults(_searchBox.Text)
-                : GridSlotManager.GetItemsInContainer(World, Container, _sortMode, overrideSort);
+            List<Item> contents = GridSlotManager.GetItemsInContainer(World, Container, _sortMode, sort);
+            RememberKept(contents);
 
-            SlotManager.RebuildContainer(sortedContents, _searchBox.Text, overrideSort);
+            if (hidesOthers)
+            {
+                // Sorting saves each item's slot, so the items the search hides have to be sorted along with the rest
+                if (sort)
+                    SlotManager.RebuildContainer(contents, overrideSort: true);
+
+                contents = SlotManager.SearchResults(_searchBox.Text, sort);
+            }
+
+            SlotManager.RebuildContainer(contents, _searchBox.Text, sort && !hidesOthers);
 
             // Update name AFTER slot manager rebuild, or we get stale data
             UpdateContainerNameLabel();
             InvalidateContents = false;
+        }
+
+        private void RememberKept(List<Item> contents)
+        {
+            _keptWhenSorted.Clear();
+
+            foreach (Item item in contents)
+            {
+                if (World.OPL.IsKept(item))
+                    _keptWhenSorted.Add(item);
+            }
+        }
+
+        /// <summary>
+        /// Sorts again when an item turns out to be kept, or no longer is. Tooltips arrive after the item does, so an
+        /// auto-sorted container has been sorted without them.
+        /// </summary>
+        private void SortAgainIfKeptChanged(uint serial)
+        {
+            if (!_autoSortContainer || World.OPL.IsKept(serial) == _keptWhenSorted.Contains(serial))
+                return;
+
+            if (World.Items.Get(serial)?.Container == LocalSerial)
+                RequestUpdateContents();
         }
 
         protected override void UpdateContents()
@@ -1205,6 +1208,34 @@ public partial class GridContainer : ResizableGump
                 ProfileManager.CurrentProfile?.CoprseContainerPosition = new Point(X, Y);
         }
 
+        /// <summary>
+        /// Whether closing a container also closes the grids of the containers in it. That goes for the bank and for
+        /// anything another mobile carries (a player vendor's shop, a pack animal); the player's own bags stay open.
+        /// </summary>
+        /// <param name="world">The world the container is in</param>
+        /// <param name="container">The container being closed</param>
+        /// <returns>True when its inner containers close with it.</returns>
+        internal static bool ClosesInnerContainers(World world, Item container)
+        {
+            uint root = container.RootContainer;
+
+            if (SerialHelper.IsMobile(root) && root != world.Player?.Serial)
+                return true;
+
+            Item bank = world.Player?.FindItemByLayer(Layer.Bank);
+
+            if (bank == null)
+                return false;
+
+            for (Item current = container; current != null; current = world.Items.Get(current.Container))
+            {
+                if (current == bank)
+                    return true;
+            }
+
+            return false;
+        }
+
         public override void Dispose()
         {
             if (_isCorpse)
@@ -1225,14 +1256,7 @@ public partial class GridContainer : ResizableGump
                 if (currentContainer == SelectedObject.CorpseObject)
                     SelectedObject.CorpseObject = null;
 
-                Item bank = World.Player?.FindItemByLayer(Layer.Bank);
-
-                // Containers carried by another mobile (a player vendor's shop, a pack animal): when the main one is
-                // closed its inner containers are closed too, like the bank. The player's own bags stay open.
-                uint root = currentContainer.RootContainer;
-                bool onOtherMobile = SerialHelper.IsMobile(root) && root != World.Player?.Serial;
-
-                if (onOtherMobile || (bank != null && (currentContainer.Serial == bank.Serial || currentContainer.Container == bank.Serial)))
+                if (ClosesInnerContainers(World, currentContainer))
                 {
                     for (LinkedObject i = currentContainer.Items; i != null; i = i.Next)
                     {

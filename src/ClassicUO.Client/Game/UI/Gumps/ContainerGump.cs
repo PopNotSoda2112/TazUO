@@ -141,6 +141,11 @@ namespace ClassicUO.Game.UI.Gumps
             }
         }
 
+        /// <summary>Whether a container window is a game board, where the position of each piece matters</summary>
+        /// <param name="graphic">The window's graphic</param>
+        /// <returns>True for chess, checkers and backgammon boards, which never open as a grid.</returns>
+        public static bool IsGameBoard(ushort graphic) => graphic is 0x091A or 0x092E;
+
         public bool IsChessboard =>
             Graphic == 0x091A;
 
@@ -208,10 +213,20 @@ namespace ClassicUO.Game.UI.Gumps
                 {
                     if (e.Button == MouseButtonType.Left)
                     {
+                        Item container = World.Items.Get(LocalSerial);
+                        bool wasOpened = container?.Opened == true;
+
                         UIManager.GetGump<GridContainer>(LocalSerial)?.Dispose();
-                        GridContainer c;
-                        UIManager.Add(c = new GridContainer(World, LocalSerial, Graphic, true));
+
+                        if (container != null)
+                            ContainerStyleChoices.Remember(World, container, true);
+
+                        UIManager.Add(new GridContainer(World, LocalSerial, Graphic, true));
                         Dispose();
+
+                        // Closing a window marks its container closed, but this one is still open as a grid
+                        if (container != null)
+                            container.Opened = wasOpened;
                     }
                 };
 
@@ -796,6 +811,8 @@ namespace ClassicUO.Game.UI.Gumps
                     UIManager.SavePosition(item, Location);
                 }
 
+                bool closesGrids = GridContainer.ClosesInnerContainers(World, item);
+
                 for (LinkedObject i = item.Items; i != null; i = i.Next)
                 {
                     var child = (Item)i;
@@ -803,6 +820,9 @@ namespace ClassicUO.Game.UI.Gumps
                     if (child.Container == item)
                     {
                         UIManager.GetGump<ContainerGump>(child)?.Dispose();
+
+                        if (closesGrids)
+                            UIManager.GetGump<GridContainer>(child)?.Dispose();
                     }
                 }
             }
