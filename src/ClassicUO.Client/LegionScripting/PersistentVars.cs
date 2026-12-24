@@ -68,6 +68,21 @@ namespace ClassicUO.LegionScripting
             _ = Db; // Ensure the database and table exist before any reads/writes happen.
         }
 
+        /// <summary>Copies the variables scripts saved on one server to another, keeping any the other already has</summary>
+        /// <param name="fromServer">The server name they were saved under</param>
+        /// <param name="toServer">The server name to copy them to</param>
+        public static void CopyServer(string fromServer, string toServer)
+        {
+            try
+            {
+                Db?.CopyServerAsync(fromServer, toServer).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Error copying vars from '{fromServer}' to '{toServer}': {ex.Message}");
+            }
+        }
+
         public static void Unload()
         {
             // SQLite handles flushing automatically - nothing to do here.
@@ -251,6 +266,25 @@ namespace ClassicUO.LegionScripting
                 ["key"] = key,
                 ["value"] = value ?? ""
             });
+
+            // Every scope key but the global one starts with the server's name.
+            public async Task CopyServerAsync(string fromServer, string toServer)
+            {
+                foreach (SqliteRow row in await GetAsync().ConfigureAwait(false))
+                {
+                    string scope = row.Get<string>("scope");
+                    string scopeKey = row.Get<string>("scope_key");
+                    string key = row.Get<string>("key");
+
+                    if (scope == nameof(LegionAPI.PersistentVar.Global) || !scopeKey.StartsWith(fromServer, StringComparison.Ordinal))
+                        continue;
+
+                    string newScopeKey = toServer + scopeKey[fromServer.Length..];
+
+                    if (await GetValueAsync(scope, newScopeKey, key).ConfigureAwait(false) == null)
+                        await SaveValueAsync(scope, newScopeKey, key, row.Get<string>("value")).ConfigureAwait(false);
+                }
+            }
 
             public Task<int> DeleteValueAsync(string scope, string scopeKey, string key) => DeleteAsync(
                 new SqliteRow { ["id"] = MakeId(scope, scopeKey, key) });
