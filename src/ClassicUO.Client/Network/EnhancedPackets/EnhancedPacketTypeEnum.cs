@@ -9,5 +9,8 @@ public enum EnhancedPacketType : ushort
     MobileScale,
 
     /// <summary>Frost and Ember's own: the harmful effects on a creature. Far from TazUO's numbers, so they can't clash.</summary>
-    CreatureDebuffs = 0x4645
+    CreatureDebuffs = 0x4645,
+
+    /// <summary>Also our own: which items would add to the player's transmogrify wardrobe</summary>
+    TransmogrifyLooks = 0x4646
 }

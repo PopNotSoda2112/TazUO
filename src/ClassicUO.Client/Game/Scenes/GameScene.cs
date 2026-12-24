@@ -1119,6 +1119,7 @@ namespace ClassicUO.Game.Scenes
             }
 
             SharedStore.SendMegaCliLocRequests(_world);
+            _world.TransmogrifyLooks.SendRequests();
 
             if (_forceStopScene)
             {

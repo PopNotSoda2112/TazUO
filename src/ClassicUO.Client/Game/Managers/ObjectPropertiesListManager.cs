@@ -35,6 +35,7 @@ namespace ClassicUO.Game.Managers
             prop.NameCliloc = namecliloc;
             prop.Clilocs = clilocs;
 
+            _world.TransmogrifyLooks.Refresh(serial);
             EventSink.InvokeOPLOnReceive(null, new OPLEventArgs(serial, name, data));
 
             Entity ent = _world.Get(serial);
@@ -197,7 +198,11 @@ namespace ClassicUO.Game.Managers
             return null;
         }
 
-        public void Remove(uint serial) => _itemsProperties.Remove(serial);
+        public void Remove(uint serial)
+        {
+            _itemsProperties.Remove(serial);
+            _world.TransmogrifyLooks.Remove(serial);
+        }
 
         public void Clear() => _itemsProperties.Clear();
     }

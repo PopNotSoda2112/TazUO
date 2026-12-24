@@ -189,6 +189,16 @@ namespace ClassicUO.Game.UI.Controls
                     stackedRect.Y += 5;
                 }
 
+                if (
+                    item != null
+                    && !_isGump
+                    && ProfileManager.CurrentProfile is { TransmogrifyGlow: true }
+                    && _gump.World.TransmogrifyLooks.IsNew(item)
+                )
+                {
+                    ItemGlow.Draw(batcher, Graphic, rect, new Rectangle(0, 0, spriteInfo.UV.Width, spriteInfo.UV.Height));
+                }
+
                 LowContrastHighlightStyle? lowContrast = GetLowContrastHighlightStyle();
                 Rectangle union = stacked ? Rectangle.Union(rect, stackedRect) : rect;
 
