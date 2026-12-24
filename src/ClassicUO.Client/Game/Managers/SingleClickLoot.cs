@@ -37,13 +37,24 @@ namespace ClassicUO.Game.Managers
             if (item.IsDestroyed || item.IsLocked || !item.IsLootable)
                 return false;
 
-            // Without a tooltip there is no telling a bag from a book. This also asks the server for it.
-            if (!world.OPL.Contains(item.Serial) && item.ItemData.IsContainer)
+            // Holding the button down is not a click
+            if (Time.Ticks - Mouse.LastLeftButtonClickTime > Mouse.MOUSE_DELAY_DOUBLE_CLICK)
                 return false;
+
+            SingleClickLootKinds included = ProfileManager.CurrentProfile.SingleClickLootKinds;
+
+            // Only the tooltip tells a bag from a book, or that an item is unidentified. This also asks the server for it.
+            if (
+                !world.OPL.Contains(item.Serial)
+                && (item.ItemData.IsContainer || !included.HasFlag(SingleClickLootKinds.Unidentified))
+            )
+            {
+                return false;
+            }
 
             SingleClickLootKinds kind = GetKind(world.OPL.GetClilocs(item.Serial), item.ItemData.Name, item.ItemData.IsContainer);
 
-            if ((ProfileManager.CurrentProfile.SingleClickLootKinds & kind) != kind)
+            if ((included & kind) != kind)
                 return false;
 
             if (!QueueLoot(item))
