@@ -97,6 +97,9 @@ namespace ClassicUO.Game
         public uint LastObject, ObjectToRemove;
 
         public ObjectPropertiesListManager OPL { get; }
+
+        /// <summary>Which items would add to the player's transmogrify wardrobe</summary>
+        public TransmogrifyLooks TransmogrifyLooks { get; } = new();
         public DurabilityManager DurabilityManager { get; }
 
         public CorpseManager CorpseManager { get; }
@@ -1120,6 +1123,7 @@ namespace ClassicUO.Game
             _toRemove.Clear();
             CorpseManager.Clear();
             OPL.Clear();
+            TransmogrifyLooks.Clear();
             DurabilityManager?.Clear();
             WMapManager.Clear();
             HouseManager?.Clear();

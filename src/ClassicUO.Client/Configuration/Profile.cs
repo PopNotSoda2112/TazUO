@@ -565,6 +565,12 @@ namespace ClassicUO.Configuration
         public ushort GridBorderHue { get; set => SetProperty(ref field, value); } = 0;
         public byte GridContainersScale { get; set => SetProperty(ref field, value); } = 100;
         public bool GridContainerScaleItems { get; set => SetProperty(ref field, value); } = true;
+        /// <summary>Whether gear glows in containers while its look is missing from the transmogrify wardrobe</summary>
+        public bool TransmogrifyGlow { get; set => SetProperty(ref field, value); }
+
+        /// <summary>How strong that glow is, in percent</summary>
+        public int TransmogrifyGlowStrength { get; set => SetProperty(ref field, value); } = 25;
+
         public bool GridHighlightLowContrastItems { get; set => SetProperty(ref field, value); } = false;
         public int GridHighlightLowContrastItemsStyle { get; set => SetProperty(ref field, value); } = 0;
         /// <summary>

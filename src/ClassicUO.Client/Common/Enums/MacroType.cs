@@ -127,5 +127,8 @@ public enum MacroType
     /// Casts a spell from spellschools.json (<see cref="ClassicUO.Game.Managers.SchoolSpellMacro"/>). Fixed far past
     /// the upstream values: saved macros store the number, and upstream keeps appending its own.
     /// </summary>
-    CastSchoolSpell = 1000
+    CastSchoolSpell = 1000,
+
+    /// <summary>Asks the server to transmogrify the item under the cursor. Numbered like <see cref="CastSchoolSpell"/>.</summary>
+    TransmogrifyItem = 1001
 }

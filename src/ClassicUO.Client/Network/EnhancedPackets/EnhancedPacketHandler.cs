@@ -25,6 +25,7 @@ public class EnhancedPacketHandler
         Handler.Add(EnhancedPacketType.DisableFeatures, DisableFeatures);
         Handler.Add(EnhancedPacketType.MobileScale, MobileScale);
         Handler.Add(EnhancedPacketType.CreatureDebuffs, CreatureDebuffs);
+        Handler.Add(EnhancedPacketType.TransmogrifyLooks, TransmogrifyLooks);
     }
 
     /// <summary>
@@ -103,6 +104,9 @@ public class EnhancedPacketHandler
         if (world.Mobiles.TryGetValue(serial, out Mobile mobile))
             mobile.Debuffs = MobileDebuff.ReadList(ref p, MobileDebuff.Now, BuffTable.Table);
     }
+
+    private static void TransmogrifyLooks(World world, ref StackDataReader p, int version) =>
+        world.TransmogrifyLooks.ReadAnswer(ref p);
 
     private readonly Dictionary<ushort, EnhancedOnPacketBufferReader> _handlers = new();
     public delegate void EnhancedOnPacketBufferReader(World world, ref StackDataReader p, int version);

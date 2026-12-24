@@ -64,6 +64,7 @@ public static class ContainersTab
                     TazLang.Get("mog_tazuo_tooltipcorpsecontainerstyle"),
                     search: new SearchMetadata(TazLang.Get("mog_tazuo_corpsecontainerstyle"), Keywords: [TazLang.Get("mog_kw_corpse"), TazLang.Get("mog_kw_style"), TazLang.Get("mog_kw_container")])
                 ),
+                GetTransmogrifyGlowGroup(profile),
                 GetSingleClickLootGroup(profile),
                 GetLowContrastHighlightGroup()
             )
@@ -79,6 +80,22 @@ public static class ContainersTab
             TazLang.Get("mog_containers_ownwindow_tooltip"),
             search: new SearchMetadata(TazLang.Get(labelKey), Keywords: [TazLang.Get("mog_kw_container"), TazLang.Get("mog_kw_style"), TazLang.Get("mog_kw_grid")])
         );
+
+    private static OptionFragment GetTransmogrifyGlowGroup(Profile profile) =>
+        OptionsUi.CheckBoxGroup(
+            new PropertyBinder(
+                new Accessor<bool>(() => profile.TransmogrifyGlow),
+                TazLang.Get("mog_containers_transmogrifyglow"),
+                TazLang.Get("mog_containers_transmogrifyglow_tooltip")
+            ),
+            Option.Slider(
+                TazLang.Get("mog_containers_transmogrifyglowstrength"),
+                5,
+                100,
+                new Accessor<int>(() => profile.TransmogrifyGlowStrength),
+                search: new SearchMetadata(TazLang.Get("mog_containers_transmogrifyglowstrength"), Keywords: [TazLang.Get("mog_kw_highlight")])
+            )
+        ).WithSearch(new SearchMetadata(TazLang.Get("mog_containers_transmogrifyglow"), Keywords: [TazLang.Get("mog_kw_container"), TazLang.Get("mog_kw_highlight")]));
 
     /// <summary>Where a single click loots, and which odd kinds of item it takes along with the ordinary ones</summary>
     private static OptionFragment GetSingleClickLootGroup(Profile profile) =>

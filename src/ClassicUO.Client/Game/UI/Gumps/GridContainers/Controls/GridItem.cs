@@ -864,6 +864,9 @@ public class GridItem : Control
             stackedDestination.Offset(stackOffset, stackOffset);
         }
 
+        if (_profile.TransmogrifyGlow && _world.TransmogrifyLooks.IsNew(_item))
+            ItemGlow.Draw(batcher, _item.DisplayedGraphic, destination, _rect, itemCellBounds);
+
         bool highlightLowContrast = _profile.GridHighlightLowContrastItems && IsLowContrastItem();
         var lowContrastStyle = (LowContrastHighlightStyle)_profile.GridHighlightLowContrastItemsStyle;
 

@@ -54,17 +54,62 @@ internal static class EnhancedOutgoingPackets
     /// </summary>
     public static void Send_CreatureDebuffsRequest(this AsyncNetClient socket)
     {
-        const byte EXTENDED_COMMAND = 0xBF;
         const ushort CREATURE_DEBUFFS_REQUEST = 0xFE01;
-        const ushort LENGTH = 5;
 
-        var writer = new StackDataWriter(LENGTH);
-        writer.WriteUInt8(EXTENDED_COMMAND);
-        writer.WriteUInt16BE(LENGTH);
-        writer.WriteUInt16BE(CREATURE_DEBUFFS_REQUEST);
+        StackDataWriter writer = StartExtendedCommand(CREATURE_DEBUFFS_REQUEST, 0);
 
         socket.Send(writer.BufferWritten);
         writer.Dispose();
+    }
+
+    /// <summary>
+    /// Asks our server which items would add to the player's transmogrify wardrobe
+    /// (<see cref="EnhancedPacketType.TransmogrifyLooks"/>)
+    /// </summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="serials">
+    /// At most <see cref="ClassicUO.Game.Managers.TransmogrifyLooks.MAX_ITEMS"/> items, or none to ask whether the server
+    /// answers at all
+    /// </param>
+    public static void Send_TransmogrifyLooksRequest(this AsyncNetClient socket, List<uint> serials)
+    {
+        const ushort LOOKS_REQUEST = 0xFE02;
+
+        StackDataWriter writer = StartExtendedCommand(LOOKS_REQUEST, 1 + serials.Count * 4);
+        writer.WriteUInt8((byte)serials.Count);
+
+        foreach (uint serial in serials)
+            writer.WriteUInt32BE(serial);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    /// <summary>Asks our server to transmogrify an item. It confirms with the player first, or says why it can't.</summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="serial">The item, or 0 when the cursor is over none</param>
+    public static void Send_TransmogrifyItem(this AsyncNetClient socket, uint serial)
+    {
+        const ushort KEY_REQUEST = 0xFE03;
+
+        StackDataWriter writer = StartExtendedCommand(KEY_REQUEST, 4);
+        writer.WriteUInt32BE(serial);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    private static StackDataWriter StartExtendedCommand(ushort subcommand, int contentLength)
+    {
+        const byte EXTENDED_COMMAND = 0xBF;
+        const int HEADER_LENGTH = 5;
+
+        var writer = new StackDataWriter(HEADER_LENGTH + contentLength);
+        writer.WriteUInt8(EXTENDED_COMMAND);
+        writer.WriteUInt16BE((ushort)(HEADER_LENGTH + contentLength));
+        writer.WriteUInt16BE(subcommand);
+
+        return writer;
     }
 
     public static void SendEnhancedPacket(this AsyncNetClient socket)

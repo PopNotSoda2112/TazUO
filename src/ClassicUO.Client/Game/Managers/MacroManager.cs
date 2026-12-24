@@ -2493,6 +2493,14 @@ namespace ClassicUO.Game.Managers
 
                     break;
 
+                case MacroType.TransmogrifyItem:
+                    if (_world.TransmogrifyLooks.IsSupported)
+                        AsyncNetClient.Socket.Send_TransmogrifyItem(GetHoveredItem()?.Serial ?? 0);
+                    else
+                        GameActions.Print(_world, TazLang.Get("macro_transmogrify_unsupported"));
+
+                    break;
+
                 case MacroType.CastMasterySpell:
                     int mspell = (int)macro.SubCode + 459; //Inspire is enum #242 for backwards compat, we need to add 459 because 242 + 459 = 701 which is the spell index
 
@@ -2576,7 +2584,7 @@ namespace ClassicUO.Game.Managers
         }
 
         /// <summary>
-        /// Resolves the item currently under the mouse for the LootHoveredItem macro.
+        /// Resolves the item currently under the mouse for the macros that act on it.
         /// Prefers the UI control directly under the cursor (grid containers, regular
         /// containers, paperdoll and modern paperdoll all expose their item via
         /// LocalSerial), stopping at the gump boundary so empty space inside a container
@@ -2595,6 +2603,10 @@ namespace ClassicUO.Game.Managers
                 if (item != null)
                     return item;
             }
+
+            // Over any other window the selection may still be the item the cursor has just left
+            if (UIManager.MouseOverControl is { } hovered && (hovered.RootParent ?? hovered) is not NameOverheadGump)
+                return null;
 
             BaseGameObject obj = SelectedObject.Object;
 
