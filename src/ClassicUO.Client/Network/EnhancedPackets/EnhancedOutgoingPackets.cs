@@ -99,6 +99,20 @@ internal static class EnhancedOutgoingPackets
         writer.Dispose();
     }
 
+    /// <summary>Tells our server how the player wants transmogrify to work</summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="skipsQuestion">Whether to consume items without asking first</param>
+    public static void Send_TransmogrifyOptions(this AsyncNetClient socket, bool skipsQuestion)
+    {
+        const ushort OPTIONS = 0xFE04;
+
+        StackDataWriter writer = StartExtendedCommand(OPTIONS, 1);
+        writer.WriteUInt8(skipsQuestion ? (byte)1 : (byte)0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
     private static StackDataWriter StartExtendedCommand(ushort subcommand, int contentLength)
     {
         const byte EXTENDED_COMMAND = 0xBF;

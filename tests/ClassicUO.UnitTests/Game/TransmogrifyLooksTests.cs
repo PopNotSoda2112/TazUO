@@ -100,6 +100,23 @@ public class TransmogrifyLooksTests
     }
 
     [Fact]
+    public void OptionsChanged_TellsTheServerOncePerChangeAndAfterEachLogin()
+    {
+        _looks.OptionsChanged(true).Should().BeFalse("the server hasn't said it supports this");
+        Answer(0);
+
+        _looks.OptionsChanged(false).Should().BeFalse("servers ask by default");
+        _looks.OptionsChanged(true).Should().BeTrue();
+        _looks.OptionsChanged(true).Should().BeFalse();
+        _looks.OptionsChanged(false).Should().BeTrue();
+
+        _looks.OptionsChanged(true);
+        _looks.Clear();
+        Answer(0);
+        _looks.OptionsChanged(true).Should().BeTrue("a new connection starts over");
+    }
+
+    [Fact]
     public void MacroNumber_StaysTheSame() =>
         ((int)MacroType.TransmogrifyItem).Should().Be(1001, "saved macros store the number");
 

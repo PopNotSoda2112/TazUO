@@ -1120,6 +1120,7 @@ namespace ClassicUO.Game.Scenes
 
             SharedStore.SendMegaCliLocRequests(_world);
             _world.TransmogrifyLooks.SendRequests();
+            _world.TransmogrifyLooks.SendOptions(ProfileManager.CurrentProfile?.TransmogrifyWithoutAsking ?? false);
 
             if (_forceStopScene)
             {

@@ -22,6 +22,9 @@ public sealed class TransmogrifyLooks
     private readonly HashSet<uint> _toAsk = new();
     private readonly List<uint> _request = new(MAX_ITEMS);
 
+    // What the server was last told; it starts out asking
+    private bool _skipsQuestion;
+
     /// <summary>Whether this server has said it knows about transmogrify</summary>
     public bool IsSupported { get; private set; }
 
@@ -67,6 +70,7 @@ public sealed class TransmogrifyLooks
     {
         _looks.Clear();
         _toAsk.Clear();
+        _skipsQuestion = false;
         IsSupported = false;
     }
 
@@ -75,6 +79,27 @@ public sealed class TransmogrifyLooks
     {
         while (_toAsk.Count > 0)
             AsyncNetClient.Socket.Send_TransmogrifyLooksRequest(TakeRequest());
+    }
+
+    /// <summary>Tells the server about the player's choice when it has changed. Meant to be called every frame.</summary>
+    /// <param name="skipsQuestion">Whether to consume items without asking first</param>
+    public void SendOptions(bool skipsQuestion)
+    {
+        if (OptionsChanged(skipsQuestion))
+            AsyncNetClient.Socket.Send_TransmogrifyOptions(skipsQuestion);
+    }
+
+    /// <summary>Whether the server still has to be told about a choice; it then counts as told</summary>
+    /// <param name="skipsQuestion">Whether to consume items without asking first</param>
+    /// <returns>True once for each change, and never before the server is known to support this.</returns>
+    internal bool OptionsChanged(bool skipsQuestion)
+    {
+        if (!IsSupported || skipsQuestion == _skipsQuestion)
+            return false;
+
+        _skipsQuestion = skipsQuestion;
+
+        return true;
     }
 
     /// <summary>Takes the next items to ask about</summary>
