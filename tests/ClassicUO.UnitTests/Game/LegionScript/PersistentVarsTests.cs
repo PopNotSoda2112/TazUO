@@ -38,6 +38,25 @@ public class PersistentVarsTests : IDisposable
     }
 
     [Fact]
+    public async Task CopyServer_CopiesOnlyThatServersVarsAndKeepsExistingOnes()
+    {
+        // Without a loaded profile the scope keys are empty, which stands in for the old server here
+        await PersistentVars.SaveVarAsync(LegionAPI.PersistentVar.Char, "Kills", "12");
+        await PersistentVars.SaveVarAsync(LegionAPI.PersistentVar.Global, "k", "everywhere");
+
+        PersistentVars.CopyServer("", "New");
+        await PersistentVars.SaveVarAsync(LegionAPI.PersistentVar.Char, "Kills", "99");
+        PersistentVars.CopyServer("", "New");
+
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(_tempDir, "legionvars.db")}");
+        await connection.OpenAsync();
+        await using Microsoft.Data.Sqlite.SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT group_concat(scope || ':' || key || '=' || value) FROM persistent_vars WHERE scope_key = 'New'";
+
+        (await command.ExecuteScalarAsync()).Should().Be("Char:Kills=12");
+    }
+
+    [Fact]
     public async Task SaveVar_ThenGetVar_RoundTripsValue()
     {
         await PersistentVars.SaveVarAsync(LegionAPI.PersistentVar.Char, "Kills", "1234");

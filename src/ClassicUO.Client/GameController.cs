@@ -69,7 +69,7 @@ namespace ClassicUO
         }
 #endif
 
-        private static string DefaultWindowTitle => $"[TazUO - {CUOEnviroment.Version}]";
+        private static string DefaultWindowTitle => $"Ultima: Unforgotten [TazUO - {CUOEnviroment.Version}]";
 
         /// <summary>
         /// The title text set for the window, excluding the TazUO name/version suffix.

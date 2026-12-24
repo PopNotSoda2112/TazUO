@@ -93,6 +93,9 @@ namespace ClassicUO.Game.Managers
 
             LastCharacterInfo lastChar = LastCharacters.FirstOrDefault(c => c.AccountName.Equals(account) && c.ServerName == server);
 
+            if (lastChar == null && RenamedServerData.FormerName(server) is { } former)
+                lastChar = LastCharacters.FirstOrDefault(c => c.AccountName.Equals(account) && c.ServerName == former);
+
             return lastChar != null ? lastChar.LastCharacterName : string.Empty;
         }
 

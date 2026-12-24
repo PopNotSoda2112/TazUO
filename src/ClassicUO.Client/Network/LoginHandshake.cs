@@ -142,6 +142,8 @@ namespace ClassicUO.Network
                 LastServerNum = (ushort)(1 + ServerIndex);
                 LastServerName = Servers[ServerIndex].Name;
 
+                RenamedServerData.CarryOver(serverName);
+
                 // Server folder is known now, and the account folder nests under it, so both
                 // scoped settings can be resolved and loaded at this point.
                 ProfileManager.LoadServerSettings();
