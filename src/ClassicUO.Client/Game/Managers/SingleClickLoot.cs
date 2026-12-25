@@ -7,7 +7,7 @@ using ClassicUO.Input;
 
 namespace ClassicUO.Game.Managers
 {
-    /// <summary>Looting an item with one click on it, in grid and original container windows alike</summary>
+    /// <summary>Looting an item by clicking on it, in grid and original container windows alike</summary>
     public static class SingleClickLoot
     {
         // Spellbooks, runebooks and readable books share no tooltip line, only what tile data calls them
@@ -34,7 +34,7 @@ namespace ClassicUO.Game.Managers
         /// <returns>True when the click was used.</returns>
         public static bool TryLoot(World world, Item item)
         {
-            if (item.IsDestroyed || item.IsLocked || !item.IsLootable)
+            if (!CanLoot(item))
                 return false;
 
             // Holding the button down is not a click
@@ -65,6 +65,30 @@ namespace ClassicUO.Game.Managers
 
             return true;
         }
+
+        /// <summary>Whether a double-click loots an item instead of using it</summary>
+        /// <param name="world">The world the item is in</param>
+        /// <param name="item">The item that was double-clicked</param>
+        /// <returns>True when it does. Never for what the player or another mobile carries.</returns>
+        public static bool IsDoubleClickLoot(World world, Item item) =>
+            CanLoot(item) && IsDoubleClickLoot(ProfileManager.CurrentProfile, world, item, item.ItemData.IsContainer, world.OPL.GetClilocs(item.Serial));
+
+        internal static bool IsDoubleClickLoot(Profile? profile, World world, Item item, bool flaggedAsContainer, int[] clilocs)
+        {
+            if (profile?.DoubleClickToLootInsideContainers != true || world.Items.Get(item.RootContainer) == null)
+                return false;
+
+            // Double-clicking opens bags and books. Some antiques only share their art, such as statues.
+            return !flaggedAsContainer
+                || GetKind(clilocs, null, true) == SingleClickLootKinds.Unidentified;
+        }
+
+        /// <summary>
+        /// Whether an item can be picked up at all, as far as the client knows. The server doesn't say whether an item in
+        /// a container is locked down, and going by its art would rule out clocks, rugs and other furniture.
+        /// </summary>
+        private static bool CanLoot(Item item) =>
+            !item.IsDestroyed && item.IsLootable && !(item.OnGround && item.IsLocked);
 
         /// <summary>
         /// Moves an item to the player's loot bag as soon as the server allows, ahead of any automatic moves. The server

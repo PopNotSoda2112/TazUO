@@ -278,13 +278,7 @@ public class GridItem : Control
 
         if (!_gridContainer.IsLockSlot &&
             !_gridContainer.IsMultiMove &&
-            _profile.DoubleClickToLootInsideContainers &&
-            _gridContainer.IsCorpse &&
-            !_item.IsDestroyed &&
-            !_item.ItemData.IsContainer &&
-            _container != _world.Player.Backpack &&
-            !_item.IsLocked &&
-            _item.IsLootable)
+            SingleClickLoot.IsDoubleClickLoot(_world, _item))
         {
             SingleClickLoot.QueueLoot(_item);
         }

@@ -18,6 +18,8 @@ public class SingleClickLootTests
     private const uint FIRST = 0x40C11C00;
     private const ushort CORPSE = 0x2006;
     private const ushort BAG = 0x0E76;
+    private const ushort VASE = 0x0B46;
+    private const ushort STATUE = 0x1947;
 
     private readonly World _world = new();
 
@@ -67,6 +69,45 @@ public class SingleClickLootTests
     [Fact]
     public void ByDefault_OnlyBagsAreLeftOut() =>
         (~new Profile().SingleClickLootKinds & (SingleClickLootKinds)0b11111).Should().Be(SingleClickLootKinds.Bags);
+
+    [Theory]
+    [InlineData(CORPSE)]
+    [InlineData(BAG)]
+    public void DoubleClick_LootsFromCorpsesAndChestsAndTheBagsInThem(ushort root)
+    {
+        var profile = new Profile { DoubleClickToLootInsideContainers = true };
+        Item container = Add(FIRST + 1, root);
+        Item bag = Add(FIRST + 2, BAG, container.Serial);
+        Item vase = Add(FIRST + 3, VASE, container.Serial);
+
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, vase, false, []).Should().BeTrue();
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 4, VASE, bag.Serial), false, []).Should().BeTrue();
+        SingleClickLoot.IsDoubleClickLoot(new Profile { DoubleClickToLootInsideContainers = false }, _world, vase, false, []).Should().BeFalse();
+    }
+
+    [Fact]
+    public void DoubleClick_StillUsesWhatAMobileCarries()
+    {
+        var profile = new Profile { DoubleClickToLootInsideContainers = true };
+        Item backpack = Add(FIRST + 1, BAG, MOBILE);
+        Item bag = Add(FIRST + 2, BAG, backpack.Serial);
+
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 3, VASE, backpack.Serial), false, []).Should().BeFalse();
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 4, VASE, bag.Serial), false, []).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(1061182, false)]
+    [InlineData((int)ClilocValues.ContentsCount, false)]
+    [InlineData((int)ClilocValues.AppraiseFirst, true)]
+    public void DoubleClick_OpensBagsButLootsUnidentifiedAntiquesWithContainerArt(int cliloc, bool loots)
+    {
+        var profile = new Profile { DoubleClickToLootInsideContainers = true };
+        Item chest = Add(FIRST + 1, BAG);
+        Item statue = Add(FIRST + 2, STATUE, chest.Serial);
+
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, statue, true, [cliloc]).Should().Be(loots);
+    }
 
     private Item Add(uint serial, ushort graphic, uint container = 0xFFFF_FFFF)
     {
