@@ -22,7 +22,7 @@ namespace ClassicUO.Configuration
         /// <summary>Holds what a folder had under the new name before the older settings replaced it</summary>
         internal const string REPLACED_FOLDER = "replaced-settings";
 
-        private const string STAGING_SUFFIX = ".carrying-over";
+        internal const string STAGING_SUFFIX = ".carrying-over";
         private const string LOCK_NAME = "TazUO_RenamedServerData";
         private const int LOCK_TIMEOUT_MS = 15000;
 
@@ -141,7 +141,7 @@ namespace ClassicUO.Configuration
         }
 
         /// <summary>An older client can recreate the target after a cut-short run already set one aside</summary>
-        private static string UnusedFolder(string folder)
+        internal static string UnusedFolder(string folder)
         {
             string unused = folder;
 
@@ -151,7 +151,7 @@ namespace ClassicUO.Configuration
             return unused;
         }
 
-        private static void CopyFolder(string source, string target)
+        internal static void CopyFolder(string source, string target)
         {
             Directory.CreateDirectory(target);
 
@@ -162,7 +162,7 @@ namespace ClassicUO.Configuration
                 CopyFolder(folder, Path.Combine(target, Path.GetFileName(folder)));
         }
 
-        private static bool TryLock(Mutex mutex)
+        internal static bool TryLock(Mutex mutex)
         {
             try
             {
