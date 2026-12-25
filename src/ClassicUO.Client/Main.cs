@@ -183,6 +183,8 @@ namespace ClassicUO
                         break;
                 }
 
+                FormerProfilesFolder.CarryOver();
+
                 Client.Run(pluginHost);
             }
 
