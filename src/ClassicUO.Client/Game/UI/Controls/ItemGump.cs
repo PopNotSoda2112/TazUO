@@ -415,17 +415,11 @@ namespace ClassicUO.Game.UI.Controls
             }
 
             Item item = _gump.World.Items.Get(LocalSerial);
-            Item container;
 
             if (
                 !Keyboard.Ctrl
-                && ProfileManager.CurrentProfile.DoubleClickToLootInsideContainers
-                && item != null
-                && !item.IsDestroyed
-                && !item.ItemData.IsContainer
-                && item.IsEmpty
-                && (container = _gump.World.Items.Get(item.RootContainer)) != null
-                && container != _gump.World.Player.Backpack
+                && item is { IsEmpty: true }
+                && SingleClickLoot.IsDoubleClickLoot(_gump.World, item)
             )
             {
                 SingleClickLoot.QueueLoot(item);
