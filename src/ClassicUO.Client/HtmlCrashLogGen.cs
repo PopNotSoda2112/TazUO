@@ -32,7 +32,7 @@ public static class HtmlCrashLogGen
     }
   }
 
-  public static void Generate(string stackTrace, string title = "TazUO Crash Report", string description = "Oh no! TazUO crashed.", string additional_notes = "")
+  public static void Generate(string stackTrace, string title = "Ultima: Unforgotten Crash Report", string description = "Oh no! The game crashed.", string additional_notes = "")
   {
     const string TEMPLATE = """
                               <!DOCTYPE html>
@@ -98,7 +98,7 @@ public static class HtmlCrashLogGen
                               </head>
                               <body>
                                 <h1>[TITLE]</h1>
-                                <p>[DESCRIPTION]<br>If you'd like support for this please copy and send this to our <a href="https://github.com/PlayTazUO/TazUO/issues">GitHub</a> or <a href="https://discord.gg/QvqzkB95G4">Discord</a>:</p>
+                                <p>[DESCRIPTION]<br>If you'd like support for this please copy and send this to our <a href="https://github.com/PopNotSoda2112/Ultima-Unforgotten/issues">GitHub</a> or <a href="https://discord.gg/JHSqAcf7XW">Discord</a>:</p>
                                 <pre id="stackTrace">
                               ```
                               [STACK TRACE]
@@ -166,7 +166,7 @@ public static class HtmlCrashLogGen
       Log.Trace("Generating HTML Crash report...");
 
       // Create unique filename with proper path handling (avoids race condition)
-      string filePath = Path.Combine(Path.GetTempPath(), $"TazUO_Crash_{Guid.NewGuid():N}.html");
+      string filePath = Path.Combine(Path.GetTempPath(), $"Unforgotten_Crash_{Guid.NewGuid():N}.html");
       FileSystemHelper.WriteAllTextSafe(filePath, html);
 
       // Launch browser with proper file path (skipValidation: true for local files)

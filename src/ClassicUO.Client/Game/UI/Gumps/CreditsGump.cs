@@ -37,6 +37,11 @@ Ultima Online(R) 2021 Electronic Arts Inc. All Rights Reserved.
 
                 [Lead Developer]
                 Karasho' - https://github.com/andreakarasho
+
+
+                [TazUO]
+                This client is built on TazUO, with thanks
+                to its developers - https://tazuo.org
 ";
 
         public CreditsGump(World world) : base(world, 0, 0)

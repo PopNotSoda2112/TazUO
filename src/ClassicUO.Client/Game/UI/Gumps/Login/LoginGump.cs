@@ -462,7 +462,7 @@ namespace ClassicUO.Game.UI.Gumps.Login
 
             Add
             (
-                new Label(TazLang.Get("tazuoversion", [CUOEnviroment.Version]), false, 0x034E, font: 9)
+                new Label(TazLang.Get("clientversion", [CUOEnviroment.Version]), false, 0x034E, font: 9)
                 {
                     X = 286,
                     Y = 465
@@ -494,21 +494,6 @@ namespace ClassicUO.Game.UI.Gumps.Login
             c.Add(new ContextMenuItemEntry(TazLang.Get("unforgottendiscord"), () =>
             {
                 PlatformHelper.LaunchBrowser("https://discord.gg/JHSqAcf7XW");
-            }, true, false));
-
-            c.Add(new ContextMenuItemEntry(TazLang.Get("tuowebsite"), () =>
-            {
-                PlatformHelper.LaunchBrowser("https://tazuo.org");
-            }, true, false));
-
-            c.Add(new ContextMenuItemEntry(TazLang.Get("tuodiscord"), () =>
-            {
-                PlatformHelper.LaunchBrowser("https://discord.gg/QvqzkB95G4");
-            }, true, false));
-
-            c.Add(new ContextMenuItemEntry(TazLang.Get("cuowebsite"), () =>
-            {
-                PlatformHelper.LaunchBrowser("https://www.classicuo.eu");
             }, true, false));
 
             return c;
@@ -581,7 +566,7 @@ namespace ClassicUO.Game.UI.Gumps.Login
                     TazLang.Load(langs[i]);
                     Client.Game.GetScene<LoginScene>()?.RebuildLoginGump();
                 },
-                TazLang.Get("uilangtooltip")
+                TazLang.Get("uilang_tooltip")
             );
 
             w.CenterInScreen();

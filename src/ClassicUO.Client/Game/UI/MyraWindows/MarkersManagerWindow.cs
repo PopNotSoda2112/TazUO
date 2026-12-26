@@ -158,7 +158,7 @@ public sealed class MarkersManagerWindow : MyraControl
     {
         var button = new MyraButton(TazLang.Get("marker_convert_map_format"), () => ConfirmConvertUoamFormat(file))
         {
-            Tooltip = TazLang.Get("marker_convert_map_format_tooltip")
+            Tooltip = TazLang.Get("marker_convert_map_format_help")
         };
 
         return new HorizontalStackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Widgets = { button } };
