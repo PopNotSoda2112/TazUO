@@ -152,7 +152,7 @@ internal static class OpenCompressedGump
         {
             HtmlCrashLogGen.Generate(e.ToString(),
                 description:
-                "TazUO almost crashed, it was prevented but this was put in place for debugging, please post this on our discord.");
+                "The game almost crashed while opening a window. It was prevented, but please post this on our Discord so we can fix it.");
         }
     }
 }

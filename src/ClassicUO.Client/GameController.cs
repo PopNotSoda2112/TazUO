@@ -69,10 +69,10 @@ namespace ClassicUO
         }
 #endif
 
-        private static string DefaultWindowTitle => $"Ultima: Unforgotten [TazUO - {CUOEnviroment.Version}]";
+        private static string DefaultWindowTitle => $"Ultima: Unforgotten [{CUOEnviroment.Version}]";
 
         /// <summary>
-        /// The title text set for the window, excluding the TazUO name/version suffix.
+        /// The title text set for the window, excluding the game name/version suffix.
         /// Empty when the window is showing its default title.
         /// </summary>
         public string CustomWindowTitle { get; private set; } = string.Empty;
@@ -341,7 +341,7 @@ namespace ClassicUO
             if (string.IsNullOrEmpty(title))
             {
 #if DEV_BUILD
-                Window.Title = $"TazUO [dev] - {CUOEnviroment.Version}";
+                Window.Title = $"Ultima: Unforgotten [dev] - {CUOEnviroment.Version}";
 #else
                 Window.Title = DefaultWindowTitle;
 #endif
@@ -349,7 +349,7 @@ namespace ClassicUO
             else
             {
 #if DEV_BUILD
-                Window.Title = $"{title} - TazUO [dev] - {CUOEnviroment.Version}";
+                Window.Title = $"{title} - Ultima: Unforgotten [dev] - {CUOEnviroment.Version}";
 #else
                 Window.Title = $"{title} - {DefaultWindowTitle}";
 #endif
@@ -910,11 +910,11 @@ namespace ClassicUO
             if (!CrashRecoveryGuard.TryBeginRecovery(Environment.TickCount64))
             {
                 Log.Error(
-                    $"TazUO crashed {CrashRecoveryGuard.MaxRecoveries} times in " +
+                    $"The game crashed {CrashRecoveryGuard.MaxRecoveries} times in " +
                     $"{CrashRecoveryGuard.WindowMs / 60_000} minutes - closing."
                 );
 
-                Client.ShowErrorMessage(TazLang.Get("crash_restart_limit_reached"));
+                Client.ShowErrorMessage(TazLang.Get("crash_restart_limit"));
                 ExitAfterCrash();
 
                 return;
@@ -948,7 +948,7 @@ namespace ClassicUO
 
             SetScene(new LoginScene(UO.World));
 
-            UIManager.Add(new MessageBoxGump(UO.World, 400, 220, TazLang.Get("crash_restart_recovered"), null));
+            UIManager.Add(new MessageBoxGump(UO.World, 400, 220, TazLang.Get("crash_restart_done"), null));
 
             Log.Warn("Recovered from a crash; back at the login screen.");
         }

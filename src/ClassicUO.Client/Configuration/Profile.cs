@@ -1636,11 +1636,6 @@ namespace ClassicUO.Configuration
                     smw.Load(xml);
                     UIManager.Add(smw);
                     break;
-                case "ClassicUO.Game.UI.MyraWindows.PollsWindow":
-                    var polls = new PollsWindow();
-                    polls.Load(xml);
-                    UIManager.Add(polls);
-                    break;
                 case "ClassicUO.Game.UI.MyraWindows.EnhancedMapChatWindow":
                     var emChat = new EnhancedMapChatWindow();
                     emChat.Load(xml);

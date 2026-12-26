@@ -28,7 +28,7 @@ internal class VersionHistory : NineSliceGump
 
         Positioner pos = new(13, 13);
 
-        Add(pos.Position(TextBox.GetOne(TazLang.Get("lang_tazuoversionhistory"), TrueTypeLoader.EMBEDDED_FONT, 30, Color.White, TextBox.RTLOptions.DefaultCentered(Width))));
+        Add(pos.Position(TextBox.GetOne(TazLang.Get("versionwindow_title"), TrueTypeLoader.EMBEDDED_FONT, 30, Color.White, TextBox.RTLOptions.DefaultCentered(Width))));
 
         Add(pos.Position(TextBox.GetOne(TazLang.Get("lang_currentversion") + CUOEnviroment.Version, TrueTypeLoader.EMBEDDED_FONT, 20, Color.Orange, TextBox.RTLOptions.DefaultCentered(Width))));
 
@@ -36,14 +36,13 @@ internal class VersionHistory : NineSliceGump
         _vBoxContainer = new VBoxContainer(_scrollArea.Width - _scrollArea.ScrollBarWidth());
         _scrollArea.Add(_vBoxContainer);
 
-        _vBoxContainer.Add(TextBox.GetOne(TazLang.Get("versionhistory_desc", "Version history can now be found on our GitHub repo CHANGELOG.md file."), TrueTypeLoader.EMBEDDED_FONT, 15, Color.Orange, TextBox.RTLOptions.Default(_scrollArea.Width - _scrollArea.ScrollBarWidth())));
-        _vBoxContainer.Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("versionhistory_main", "Main branch changelog"), "https://github.com/PlayTazUO/TazUO/blob/main/CHANGELOG.md", Color.Orange, 15), 25, Height - 20));
-        _vBoxContainer.Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("versionhistory_dev", "Dev branch changelog"), "https://github.com/PlayTazUO/TazUO/blob/dev/CHANGELOG.md", Color.Orange, 15), 25, Height - 20));
+        _vBoxContainer.Add(TextBox.GetOne(TazLang.Get("versionwindow_desc"), TrueTypeLoader.EMBEDDED_FONT, 15, Color.Orange, TextBox.RTLOptions.Default(_scrollArea.Width - _scrollArea.ScrollBarWidth())));
+        _vBoxContainer.Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("versionwindow_releases"), "https://github.com/PopNotSoda2112/Ultima-Unforgotten/releases", Color.Orange, 15), 25, Height - 20));
 
         Add(pos.Position(_scrollArea));
 
-        Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("lang_tazuowiki"), "https://github.com/PlayTazUO/TazUO/wiki", Color.Orange, 15), 25, Height - 20));
-        Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("lang_tazuodiscord"), "https://discord.gg/QvqzkB95G4", Color.Orange, 15), Width - 110, Height - 20));
+        Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("versionwindow_basedon"), "https://tazuo.org", Color.Orange, 15), 25, Height - 20));
+        Add(pos.PositionExact(new HttpClickableLink(TazLang.Get("versionwindow_discord"), "https://discord.gg/JHSqAcf7XW", Color.Orange, 15), Width - 110, Height - 20));
     }
 
     protected override void OnResize(int oldWidth, int oldHeight, int newWidth, int newHeight)
