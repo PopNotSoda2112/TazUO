@@ -32,8 +32,10 @@ public sealed class WorldEditorWindow : MyraControl
     private readonly Dictionary<MapEditorLayer, ToggleTextButton> _layers = [];
     private readonly HorizontalStackPanel _objectTools = new() { Spacing = 1 };
     private readonly HorizontalStackPanel _groundTools = new() { Spacing = 1 };
+    private readonly HorizontalStackPanel _areaTools = new() { Spacing = 1 };
     private readonly VerticalStackPanel _objectPanel = new() { Spacing = 6 };
     private readonly GroundPanel _groundPanel;
+    private readonly VerticalStackPanel _areas = new();
     private readonly ObjectTiles _objects = new();
     private readonly GroundTiles _ground = new();
     private readonly TilePicker _picker;
@@ -48,6 +50,8 @@ public sealed class WorldEditorWindow : MyraControl
     private readonly MyraButton _redo;
     private readonly MyraButton _save;
 
+    // Made when it is first shown, since it has tile lists of its own
+    private AreaPanel? _areaPanel;
     private MapStatic? _lastHovered;
     private MapLandChange? _lastGround;
     private bool _updating;
@@ -107,7 +111,7 @@ public sealed class WorldEditorWindow : MyraControl
         if (IsDisposed || !UIManager.IsMouseOverWorld)
             return;
 
-        if (_editor.Layer == MapEditorLayer.Ground)
+        if (_editor.EditsGround || _editor.Layer == MapEditorLayer.Ground)
             ShowHoveredGround();
         else if (_editor.Hovered is { } item && item != _lastHovered)
         {
@@ -127,6 +131,7 @@ public sealed class WorldEditorWindow : MyraControl
             return;
 
         _editor.Changed -= Refresh;
+        _areaPanel?.Detach();
         _editor.Close();
         base.Dispose();
     }
@@ -138,6 +143,7 @@ public sealed class WorldEditorWindow : MyraControl
         var layers = new HorizontalStackPanel { Spacing = 1 };
         AddLayer(layers, MapEditorLayer.Objects, TazLang.Get("worldeditor_layer_objects", "Objects"));
         AddLayer(layers, MapEditorLayer.Ground, TazLang.Get("worldeditor_layer_ground", "Ground"));
+        AddLayer(layers, MapEditorLayer.Areas, TazLang.Get("worldeditor_layer_areas", "Areas"));
 
         AddTool(_objectTools, MapEditorTool.Place, TazLang.Get("worldeditor_place", "Place"));
         AddTool(_objectTools, MapEditorTool.Replace, TazLang.Get("worldeditor_replace", "Replace"));
@@ -154,6 +160,13 @@ public sealed class WorldEditorWindow : MyraControl
         AddTool(_groundTools, MapEditorTool.Level, TazLang.Get("worldeditor_tool_level", "Level"));
         AddTool(_groundTools, MapEditorTool.Smooth, TazLang.Get("worldeditor_tool_smooth", "Smooth"));
 
+        AddTool(_areaTools, MapEditorTool.Select, TazLang.Get("worldeditor_tool_select", "Select"));
+        AddTool(_areaTools, MapEditorTool.Paste, TazLang.Get("worldeditor_tool_paste", "Paste"));
+        AddTool(_areaTools, MapEditorTool.Fill, TazLang.Get("worldeditor_tool_fill", "Fill"));
+        AddTool(_areaTools, MapEditorTool.Swap, TazLang.Get("worldeditor_replace", "Replace"));
+        AddTool(_areaTools, MapEditorTool.Scatter, TazLang.Get("worldeditor_tool_scatter", "Scatter"));
+        AddTool(_areaTools, MapEditorTool.Templates, TazLang.Get("worldeditor_tool_templates", "Templates"));
+
         // Room for two lines, so that nothing below moves when the tool changes
         _hint.Height = HINT_HEIGHT;
 
@@ -169,9 +182,11 @@ public sealed class WorldEditorWindow : MyraControl
         content.Widgets.Add(layers);
         content.Widgets.Add(_objectTools);
         content.Widgets.Add(_groundTools);
+        content.Widgets.Add(_areaTools);
         content.Widgets.Add(_hint);
         content.Widgets.Add(_objectPanel);
         content.Widgets.Add(_groundPanel);
+        content.Widgets.Add(_areas);
         content.Widgets.Add(_hovered);
         content.Widgets.Add(new HorizontalStackPanel { Spacing = 2, Widgets = { _undo, _redo, _save } });
         content.Widgets.Add(_status);
@@ -228,8 +243,10 @@ public sealed class WorldEditorWindow : MyraControl
     {
         _updating = true;
         bool onGround = _editor.Layer == MapEditorLayer.Ground;
-        _objectTools.Visible = _objectPanel.Visible = !onGround;
+        bool onAreas = _editor.Layer == MapEditorLayer.Areas;
+        _objectTools.Visible = _objectPanel.Visible = !onGround && !onAreas;
         _groundTools.Visible = _groundPanel.Visible = onGround;
+        _areaTools.Visible = _areas.Visible = onAreas;
 
         foreach ((MapEditorLayer layer, ToggleTextButton button) in _layers)
         {
@@ -239,6 +256,9 @@ public sealed class WorldEditorWindow : MyraControl
 
         if (onGround)
             _groundPanel.Refresh();
+
+        if (onAreas)
+            RefreshAreas();
 
         foreach ((MapEditorTool tool, ToggleTextButton button) in _tools)
         {
@@ -257,9 +277,7 @@ public sealed class WorldEditorWindow : MyraControl
         if (_fixedZ.Value != _editor.FixedZ)
             _fixedZ.Value = _editor.FixedZ;
 
-        _hint.Text = onGround && _editor.Tool == MapEditorTool.None
-            ? TazLang.Get("worldeditor_hint_noground", "Choose a tool or a ground. Alt+click takes over a tile and its height, and Esc puts the tool away.")
-            : Hint(_editor.Tool);
+        _hint.Text = _editor.Tool == MapEditorTool.None ? NoToolHint(_editor.Layer) : Hint(_editor.Tool);
         _lift.Text = _editor.Lift == 0 ? string.Empty : TazLang.GetEx("worldeditor_lift", "Raised by {0} with the mouse wheel", [_editor.Lift.ToString()]);
         _undo.Text = TazLang.GetEx("worldeditor_undo", "Undo ({0})", [_editor.UndoCount.ToString()]);
         _redo.Text = TazLang.GetEx("worldeditor_redo", "Redo ({0})", [_editor.RedoCount.ToString()]);
@@ -271,6 +289,24 @@ public sealed class WorldEditorWindow : MyraControl
 
         _updating = false;
     }
+
+    private void RefreshAreas()
+    {
+        if (_areaPanel == null)
+        {
+            _areaPanel = new AreaPanel(_editor, _favourites);
+            _areas.Widgets.Add(_areaPanel);
+        }
+
+        _areaPanel.Refresh();
+    }
+
+    private static string NoToolHint(MapEditorLayer layer) => layer switch
+    {
+        MapEditorLayer.Ground => TazLang.Get("worldeditor_hint_noground", "Choose a tool or a ground. Alt+click takes over a tile and its height, and Esc puts the tool away."),
+        MapEditorLayer.Areas => TazLang.Get("worldeditor_hint_noarea", "Choose a tool."),
+        _ => TazLang.Get("worldeditor_hint_none", "Choose a tool or a tile. Alt+click copies a tile with any tool, and Esc puts the tool away.")
+    };
 
     private static string Hint(MapEditorTool tool) => tool switch
     {
@@ -287,7 +323,13 @@ public sealed class WorldEditorWindow : MyraControl
         MapEditorTool.Lower => TazLang.Get("worldeditor_hint_lower", "Hold and drag to lower the ground. The wheel changes the brush size."),
         MapEditorTool.Level => TazLang.Get("worldeditor_hint_level", "Hold and drag to make the ground flat. The wheel changes the brush size."),
         MapEditorTool.Smooth => TazLang.Get("worldeditor_hint_smooth", "Hold over rough ground until it is as smooth as you like. The wheel changes the brush size."),
-        _ => TazLang.Get("worldeditor_hint_none", "Choose a tool or a tile. Alt+click copies a tile with any tool, and Esc puts the tool away.")
+        MapEditorTool.Select => TazLang.Get("worldeditor_hint_select", "Drag a box around part of the map, or click two corners. Esc lets go of it."),
+        MapEditorTool.Paste => TazLang.Get("worldeditor_hint_paste", "Click where its middle goes. The wheel lifts it, and Esc puts it away."),
+        MapEditorTool.Fill => TazLang.Get("worldeditor_hint_fill", "Drag a box, choose what to fill it with, and press the button. Alt+click takes over a tile."),
+        MapEditorTool.Swap => TazLang.Get("worldeditor_hint_swap", "Drag a box, choose both tiles, and press the button. Alt+click takes over a tile."),
+        MapEditorTool.Scatter => TazLang.Get("worldeditor_hint_scatter", "Drag a box, choose some tiles, and press the button. Alt+click takes over a tile."),
+        MapEditorTool.Templates => TazLang.Get("worldeditor_hint_templates", "Drag a box and give it a name to keep it, or use one you kept."),
+        _ => string.Empty
     };
 
     private static MyraLabel Line() => new(string.Empty, MyraLabel.TextStyle.P) { Width = WIDTH };

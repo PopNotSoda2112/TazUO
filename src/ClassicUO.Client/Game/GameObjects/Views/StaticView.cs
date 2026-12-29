@@ -84,7 +84,8 @@ namespace ClassicUO.Game.GameObjects
             bool partial = ItemData.IsPartialHue;
             bool isSelected = SelectedObject.Object == this;
 
-            if (isSelected && (_profile.HighlightGameObjects || World.MapEditor.MarksObjects))
+            if (isSelected && (_profile.HighlightGameObjects || World.MapEditor.MarksObjects)
+                || !IsEditorPreview && World.MapEditor.MarksInArea(X, Y, Z, OriginalGraphic))
             {
                 hue = Constants.HIGHLIGHT_CURRENT_OBJECT_HUE;
                 partial = false;

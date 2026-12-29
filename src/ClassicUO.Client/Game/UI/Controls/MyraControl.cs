@@ -132,6 +132,10 @@ public class MyraControl : IGui, IDisposable
     protected Rectangle _bounds = new();
     protected bool _disposeRequested = false;
     private bool _renderErrorLogged = false;
+
+    // Buttons act when the mouse goes down, so a window can close while it is still held. Every desktop
+    // follows the mouse by itself, so the window behind would take that same press as a new click.
+    private static bool _closedWhilePressed;
     protected readonly Queue<Action> _deferredActions = new();
     #endregion
 
@@ -307,7 +311,9 @@ public class MyraControl : IGui, IDisposable
         // UIManager promoting it to top-most. Only one window is MouseOverControl, so no click-through.
         try
         {
-            if (IsTopMost || ReferenceEquals(UIManager.MouseOverControl, this))
+            _closedWhilePressed &= Mouse.LButtonPressed;
+
+            if (!_closedWhilePressed && (IsTopMost || ReferenceEquals(UIManager.MouseOverControl, this)))
             {
                 _desktop.Render();
             }
@@ -372,6 +378,7 @@ public class MyraControl : IGui, IDisposable
 
         _disposeRequested = false;
         IsDisposed = true;
+        _closedWhilePressed |= Mouse.LButtonPressed;
 
         if (_desktop is null)
             return;

@@ -26,7 +26,20 @@ public readonly record struct MapStatic(ushort X, ushort Y, sbyte Z, ushort Grap
 /// One change to the map: something placed (no <paramref name="From"/>), taken away (no <paramref name="To"/>), or both when
 /// it is moved, raised, recoloured or replaced
 /// </summary>
-public readonly record struct MapStaticChange(MapStatic? From, MapStatic? To);
+public readonly record struct MapStaticChange(MapStatic? From, MapStatic? To)
+{
+    /// <summary>How many bytes <see cref="Write"/> takes</summary>
+    public int PacketLength => 1 + (From.HasValue ? MapStatic.PACKET_LENGTH : 0) + (To.HasValue ? MapStatic.PACKET_LENGTH : 0);
+
+    /// <summary>Writes it as the server's world editor reads it</summary>
+    /// <param name="writer">Where to write it</param>
+    public void Write(ref StackDataWriter writer)
+    {
+        writer.WriteUInt8((byte)((From.HasValue ? 1 : 0) | (To.HasValue ? 2 : 0)));
+        From?.Write(ref writer);
+        To?.Write(ref writer);
+    }
+}
 
 /// <summary>What the world editor asks of the server. The numbers are part of the protocol.</summary>
 public enum MapEditCommand : byte
@@ -35,5 +48,6 @@ public enum MapEditCommand : byte
     Undo = 1,
     Redo = 2,
     Save = 3,
-    ChangeLand = 4
+    ChangeLand = 4,
+    ChangeArea = 5
 }

@@ -69,6 +69,9 @@ namespace ClassicUO.Game.Scenes
         private GameObject _paddedSelection;
 
         private bool _runWorldSelection;
+
+        // Whether the last pass was for the map editor, which passes through what stands on the ground
+        private bool _selectedOnlyGround;
         private bool _selectionDirty = true;
         private Point _lastSelectionMousePosition = new Point(int.MinValue, int.MinValue);
         private GameObject _lastWorldSelectionObject;
@@ -157,7 +160,7 @@ namespace ClassicUO.Game.Scenes
                         continue;
                     }
 
-                    if (obj is Mobile)
+                    if (obj is Mobile or Static { IsEditorPreview: true })
                     {
                         continue;
                     }
@@ -207,7 +210,7 @@ namespace ClassicUO.Game.Scenes
                         //if (obj is Item it && !it.ItemData.IsRoof || !(obj is Static) && !(obj is Multi))
                         //    continue;
 
-                        if (obj2 is Mobile)
+                        if (obj2 is Mobile or Static { IsEditorPreview: true })
                         {
                             continue;
                         }

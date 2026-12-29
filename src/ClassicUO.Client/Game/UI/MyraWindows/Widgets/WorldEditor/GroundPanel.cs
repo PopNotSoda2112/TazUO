@@ -1,11 +1,7 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Managers.MapEditing;
-using Microsoft.Xna.Framework;
-using Myra.Graphics2D;
-using Myra.Graphics2D.Brushes;
 using Myra.Graphics2D.UI;
 
 namespace ClassicUO.Game.UI.MyraWindows.Widgets.WorldEditor;
@@ -13,16 +9,11 @@ namespace ClassicUO.Game.UI.MyraWindows.Widgets.WorldEditor;
 /// <summary>The part of the world editor's window for the ground: the brush, and the settings of the tool in use</summary>
 public sealed class GroundPanel : VerticalStackPanel
 {
-    private const int GROUNDS_PER_ROW = 8;
-    private const int CELL = 52;
     private const int NUMBER_WIDTH = 60;
-
-    private static readonly SolidBrush _chosenBorder = new(Color.Gold);
 
     private readonly MapEditor _editor;
     private readonly TileList _favourites;
-    private readonly List<Panel> _groundCells = [];
-    private readonly MyraLabel _groundName = new(string.Empty, MyraLabel.TextStyle.P);
+    private readonly GroundPicker _groundPicker = new();
     private readonly LabeledHorizontalSlider _size;
     private readonly IntegerInputBox _level;
     private readonly TilePicker _picker;
@@ -62,7 +53,9 @@ public sealed class GroundPanel : VerticalStackPanel
                 ground.Level = args.NewValue;
         };
 
-        BuildGrounds();
+        _groundPicker.Picked += _editor.SetGround;
+        _grounds.Widgets.Add(_groundPicker);
+        _grounds.Widgets.Add(Check("worldeditor_blend", "Blend the edges with the ground around it", ground.Blends, value => ground.Blends = value));
         _amount = Number(TazLang.Get("worldeditor_amount", "How much in one drag"), 1, ground.Amount, value => ground.Amount = value);
         _rounded = Check("worldeditor_rounded", "Rounded hills, not flat steps", ground.Rounded, value => ground.Rounded = value);
         _levels = BuildLevels();
@@ -112,10 +105,7 @@ public sealed class GroundPanel : VerticalStackPanel
         _uneven.Visible = raises || tool == MapEditorTool.Level;
         _movesObjects.Visible = raises || tool is MapEditorTool.Level or MapEditorTool.Smooth;
 
-        for (int i = 0; i < _groundCells.Count; i++)
-            _groundCells[i].Border = i == ground.Ground && tool == MapEditorTool.Ground ? _chosenBorder : null;
-
-        _groundName.Text = NameOf(ground.Ground);
+        _groundPicker.Select(ground.Ground, tool == MapEditorTool.Ground);
         _picker.Select(ground.Tile);
 
         if (ground.Tile != 0)
@@ -127,13 +117,6 @@ public sealed class GroundPanel : VerticalStackPanel
         _updating = false;
     }
 
-    private static string NameOf(int ground)
-    {
-        string key = GroundBorders.Default.Grounds[ground].Key;
-
-        return TazLang.Get($"worldeditor_ground_{key}", key);
-    }
-
     private static MyraCheckButton Check(string key, string text, bool value, Action<bool> set) =>
         MyraCheckButton.CreateWithCallback(value, set, TazLang.Get(key, text));
 
@@ -143,34 +126,6 @@ public sealed class GroundPanel : VerticalStackPanel
         box.ValueChanged += (_, args) => set(args.NewValue);
 
         return new HorizontalStackPanel { Spacing = 8, Widgets = { new MyraLabel(text, MyraLabel.TextStyle.P), box } };
-    }
-
-    private void BuildGrounds()
-    {
-        HorizontalStackPanel? row = null;
-
-        for (int i = 0; i < GroundBorders.Default.Grounds.Count; i++)
-        {
-            if (i % GROUNDS_PER_ROW == 0)
-            {
-                row = new HorizontalStackPanel { Spacing = 1 };
-                _grounds.Widgets.Add(row);
-            }
-
-            int ground = i;
-            var cell = new Panel { Width = CELL, Height = CELL, BorderThickness = new Thickness(1), Tooltip = NameOf(ground) };
-            cell.Widgets.Add(new MyraLandTexture(GroundBorders.Default.Grounds[ground].Tiles[0], CELL - 4)
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            cell.TouchDown += (_, _) => _editor.SetGround(ground);
-            _groundCells.Add(cell);
-            row!.Widgets.Add(cell);
-        }
-
-        _grounds.Widgets.Add(_groundName);
-        _grounds.Widgets.Add(Check("worldeditor_blend", "Blend the edges with the ground around it", _editor.Ground.Blends, value => _editor.Ground.Blends = value));
     }
 
     private RadioGroup<bool> BuildLevels()

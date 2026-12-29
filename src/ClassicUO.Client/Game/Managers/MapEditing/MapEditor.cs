@@ -33,14 +33,33 @@ public enum MapEditorTool
     Raise,
     Lower,
     Level,
-    Smooth
+    Smooth,
+
+    /// <summary>Chooses an area, to copy, move or empty it</summary>
+    Select,
+
+    /// <summary>Puts down a copied piece of the map</summary>
+    Paste,
+
+    /// <summary>Chooses an area to fill</summary>
+    Fill,
+
+    /// <summary>Chooses an area to swap one tile for another in</summary>
+    Swap,
+
+    /// <summary>Chooses an area to scatter objects over</summary>
+    Scatter,
+
+    /// <summary>Chooses an area to keep, and lists those that were kept</summary>
+    Templates
 }
 
 /// <summary>What the world editor works on</summary>
 public enum MapEditorLayer
 {
     Objects,
-    Ground
+    Ground,
+    Areas
 }
 
 /// <summary>At which height a new object goes</summary>
@@ -61,7 +80,7 @@ public enum PlaceHeight
 /// and sends the map back (<see cref="MapEdits"/>), so nothing here touches the map itself. Does nothing until the server
 /// opens it. Main thread only.
 /// </summary>
-public sealed class MapEditor
+public sealed partial class MapEditor
 {
     private const int DRAG_THRESHOLD = 8;
     private const int WHEEL_GROUP_MS = 1000;
@@ -81,6 +100,7 @@ public sealed class MapEditor
     private Point _strokeMouse;
     private bool _strokeActs;
     private bool _strokePaused;
+    private bool _cornerChosenBefore;
 
     private MapStatic? _wheeled;
     private uint _wheeledAt;
@@ -97,6 +117,8 @@ public sealed class MapEditor
     {
         _world = world;
         Ground = new GroundEditor(tile => ReadLand(tile.X, tile.Y), SendLand, new Random());
+        Area = new AreaEditor(this, new Random());
+        _areaPreview = new AreaPreview(world);
     }
 
     /// <summary>Raised when anything the window shows has changed</summary>
@@ -156,7 +178,7 @@ public sealed class MapEditor
     public bool MarksObjects => OwnsMouse && !EditsGround && Tool != MapEditorTool.Place && _carried == null;
 
     /// <summary>Whether the mouse should find the ground and pass through everything that stands on it</summary>
-    public bool EditsGround => Layer == MapEditorLayer.Ground && OwnsMouse;
+    public bool EditsGround => OwnsMouse && (Layer == MapEditorLayer.Ground || Layer == MapEditorLayer.Areas && !PicksObject);
 
     /// <summary>What the mouse points at, as the map files hold it, or null when it isn't part of the map</summary>
     public MapStatic? Hovered => SelectedObject.Object is Static { IsDestroyed: false } item ? ReadStatic(item) : null;
@@ -170,7 +192,7 @@ public sealed class MapEditor
     /// <param name="x">Its X</param>
     /// <param name="y">Its Y</param>
     /// <returns>Whether to mark it</returns>
-    public bool MarksGround(int x, int y) => _brushAt is { } at && Ground.Brush.IsOutline(new Point(x - at.X, y - at.Y));
+    public bool MarksGround(int x, int y) => IsOnOutline(x, y) || _brushAt is { } at && Ground.Brush.IsOutline(new Point(x - at.X, y - at.Y));
 
     /// <summary>Reads the server's answer, and opens the window when it asks for that</summary>
     /// <param name="p">The packet, after its version</param>
@@ -205,6 +227,8 @@ public sealed class MapEditor
         else if (_unanswered > 0 && --_unanswered == 0)
             Ground.OnAllAnswered();
 
+        _answers++;
+
         Changed?.Invoke();
     }
 
@@ -224,6 +248,7 @@ public sealed class MapEditor
         IsStroking = false;
         _unanswered = 0;
         Ground.OnAllAnswered();
+        Area.LeaveMap();
     }
 
     /// <summary>Changes what a click does. Puts down whatever the last tool held, where it was.</summary>
@@ -231,9 +256,14 @@ public sealed class MapEditor
     public void SetTool(MapEditorTool tool)
     {
         Tool = tool;
+        Message = string.Empty;
         Lift = 0;
         _carried = null;
         _wheeled = null;
+        DropCorner();
+
+        if (tool != MapEditorTool.Paste)
+            Area.CancelMove();
 
         // The button still belongs to the editor until it is let go, or the game would take it for a drag of its own
         _strokeActs = false;
@@ -241,12 +271,12 @@ public sealed class MapEditor
         Changed?.Invoke();
     }
 
-    /// <summary>Changes between the tools for objects and for the ground, and puts away the one in use</summary>
+    /// <summary>Changes between the tools for objects, for the ground and for areas, and puts away the one in use</summary>
     /// <param name="layer">What to work on</param>
     public void SetLayer(MapEditorLayer layer)
     {
         Layer = layer;
-        SetTool(MapEditorTool.None);
+        SetTool(layer == MapEditorLayer.Areas ? MapEditorTool.Select : MapEditorTool.None);
     }
 
     /// <summary>Changes the brush for the ground</summary>
@@ -321,6 +351,9 @@ public sealed class MapEditor
         if (!IsOpen || Tool == MapEditorTool.None)
             return false;
 
+        if (Layer == MapEditorLayer.Areas && CancelArea())
+            return true;
+
         SetTool(_carried != null ? MapEditorTool.Move : MapEditorTool.None);
 
         return true;
@@ -335,6 +368,14 @@ public sealed class MapEditor
         _strokeTiles.Clear();
         _strokeMouse = MouseInView();
         _group++;
+
+        if (Layer == MapEditorLayer.Areas)
+        {
+            _cornerChosenBefore = _cornerWaits;
+            BeginAreaStroke(copies);
+
+            return;
+        }
 
         if (copies || Tool == MapEditorTool.Pick)
         {
@@ -381,6 +422,14 @@ public sealed class MapEditor
     {
         if (!_strokeActs || !OwnsMouse)
             return;
+
+        if (Layer == MapEditorLayer.Areas)
+        {
+            if (GroundUnderMouse() is { } corner)
+                SelectTo(corner);
+
+            return;
+        }
 
         if (Layer == MapEditorLayer.Ground)
         {
@@ -463,6 +512,9 @@ public sealed class MapEditor
     {
         ContinueStroke();
         IsStroking = false;
+
+        if (Layer == MapEditorLayer.Areas)
+            EndAreaStroke(_cornerChosenBefore);
     }
 
     /// <summary>The wheel was turned over the world</summary>
@@ -481,6 +533,12 @@ public sealed class MapEditor
 
         switch (Tool)
         {
+            case MapEditorTool.Paste:
+                Lift = Math.Clamp(Lift + step, sbyte.MinValue, sbyte.MaxValue);
+                Changed?.Invoke();
+
+                return true;
+
             case MapEditorTool.Place when HeightMode == PlaceHeight.Fixed:
                 SetHeight(PlaceHeight.Fixed, FixedZ + step);
 
@@ -509,10 +567,13 @@ public sealed class MapEditor
         if (_map != (_world.Map?.Index ?? -1))
         {
             _map = _world.Map?.Index ?? -1;
+            Area.LeaveMap();
             SetTool(Tool);
         }
 
-        _brushAt = !EditsGround || Tool == MapEditorTool.Pick ? null
+        UpdateArea();
+
+        _brushAt = Layer != MapEditorLayer.Ground || !EditsGround || Tool == MapEditorTool.Pick ? null
             : IsStroking && _strokeActs && !_strokePaused ? _groundAt
             : GroundUnderMouse();
 
