@@ -6,7 +6,7 @@ namespace ClassicUO.Game.Managers.MapEditing;
 /// <summary>At which height a copied piece of the map is put down</summary>
 public enum PasteHeight
 {
-    /// <summary>In one piece, its middle level with the ground there</summary>
+    /// <summary>In one piece, its middle level with the ground there, or with the floor that is shown</summary>
     Level,
 
     /// <summary>Every object as high above the ground as it was. Ground that is pasted along goes in one piece all the same.</summary>
@@ -66,10 +66,13 @@ public sealed class TakeSettings
     /// <summary>The highest that counts</summary>
     public int MaxZ { get; set; } = sbyte.MaxValue;
 
+    /// <summary>The heights that are shown, since what can't be seen never counts. Null for all.</summary>
+    public HeightView? View { get; set; }
+
     /// <summary>Whether an object at some height counts</summary>
     /// <param name="z">Its height</param>
     /// <returns>Whether the tools work on it</returns>
-    public bool Includes(int z) => !LimitsHeight || z >= MinZ && z <= MaxZ;
+    public bool Includes(int z) => (!LimitsHeight || z >= MinZ && z <= MaxZ) && (View == null || View.Includes(z));
 }
 
 /// <summary>For putting down a copy</summary>

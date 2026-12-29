@@ -35,6 +35,7 @@ public sealed class WorldEditorWindow : MyraControl
     private readonly HorizontalStackPanel _areaTools = new() { Spacing = 1 };
     private readonly VerticalStackPanel _objectPanel = new() { Spacing = 6 };
     private readonly GroundPanel _groundPanel;
+    private readonly HeightPanel _heights;
     private readonly VerticalStackPanel _areas = new();
     private readonly ObjectTiles _objects = new();
     private readonly GroundTiles _ground = new();
@@ -60,6 +61,7 @@ public sealed class WorldEditorWindow : MyraControl
     {
         _editor = world.MapEditor;
 
+        _heights = new HeightPanel(_editor);
         _groundPanel = new GroundPanel(_editor, _favourites.Ground);
         _picker = new TilePicker(_objects, _favourites.Objects, _editor.Graphic);
         _picker.Picked += _editor.SetGraphic;
@@ -187,6 +189,7 @@ public sealed class WorldEditorWindow : MyraControl
         content.Widgets.Add(_objectPanel);
         content.Widgets.Add(_groundPanel);
         content.Widgets.Add(_areas);
+        content.Widgets.Add(_heights);
         content.Widgets.Add(_hovered);
         content.Widgets.Add(new HorizontalStackPanel { Spacing = 2, Widgets = { _undo, _redo, _save } });
         content.Widgets.Add(_status);
@@ -266,6 +269,7 @@ public sealed class WorldEditorWindow : MyraControl
             TilePicker.MarkChosen(button);
         }
 
+        _heights.Refresh();
         _picker.Select(_editor.Graphic);
 
         if (_editor.Graphic != 0)

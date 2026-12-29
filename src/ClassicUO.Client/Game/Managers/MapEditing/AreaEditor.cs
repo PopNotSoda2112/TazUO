@@ -14,7 +14,10 @@ public enum AreaProblem
     NothingThere,
     NothingCopied,
     OutsideMap,
-    TooHighOrLow
+    TooHighOrLow,
+
+    /// <summary>Everything it puts there would be hidden</summary>
+    OutOfView
 }
 
 /// <summary>What the area tools need from the map as it is shown</summary>
@@ -170,7 +173,7 @@ public sealed class AreaEditor(IAreaMap map, Random random)
             return AreaProblem.OutsideMap;
 
         PasteHeight mode = Settings.Paste.Height;
-        int middle = (mode == PasteHeight.Same ? piece.BaseZ : AverageZ(at)) + lift;
+        int middle = (mode == PasteHeight.Same ? piece.BaseZ : BaseAt(at)) + lift;
         bool follows = mode == PasteHeight.Follow && piece.Ground == null;
 
         foreach (TemplateObject item in piece.Objects)
@@ -238,7 +241,10 @@ public sealed class AreaEditor(IAreaMap map, Random random)
                 changes.Add(new MapStaticChange(from, placed[i]));
         }
 
-        ground.RemoveAll(change => map.ReadLand(new Point(change.X, change.Y)) == change.Cell);
+        ground.RemoveAll(change => map.ReadLand(new Point(change.X, change.Y)) == change.Cell || IsHiddenGround(new Point(change.X, change.Y)));
+
+        if (IsOutOfView(changes))
+            return AreaProblem.OutOfView;
 
         if (_moving != null)
         {
@@ -413,18 +419,45 @@ public sealed class AreaEditor(IAreaMap map, Random random)
 
     private void ChangeGround(Point tile, ushort graphic, List<MapLandChange> changes)
     {
-        if (map.ReadLand(tile) is { } cell && cell.Graphic != graphic)
+        if (map.ReadLand(tile) is { } cell && cell.Graphic != graphic && !IsHiddenGround(tile))
             changes.Add(new MapLandChange((ushort)tile.X, (ushort)tile.Y, cell with { Graphic = graphic }));
     }
+
+    private bool IsHiddenGround(Point tile) => Settings.Take.View is { } view && !view.IncludesGround(AverageZ(tile));
 
     private AreaProblem Send(List<MapStaticChange> objects, List<MapLandChange> ground)
     {
         if (objects.Count == 0 && ground.Count == 0)
             return AreaProblem.NothingThere;
 
+        if (IsOutOfView(objects))
+            return AreaProblem.OutOfView;
+
         map.Send(objects, ground);
 
         return AreaProblem.None;
+    }
+
+    // Whoever sees nothing happen does it again
+    private bool IsOutOfView(List<MapStaticChange> objects)
+    {
+        if (Settings.Take.View is not { } view)
+            return false;
+
+        bool places = false;
+
+        foreach (MapStaticChange change in objects)
+        {
+            if (change.To is not { } placed)
+                continue;
+
+            if (view.Includes(placed.Z))
+                return false;
+
+            places = true;
+        }
+
+        return places;
     }
 
     private List<MapStatic> ObjectsIn(Rectangle area)
@@ -438,7 +471,7 @@ public sealed class AreaEditor(IAreaMap map, Random random)
     private MapTemplate Take(Rectangle area, List<MapStatic> objects, bool withGround)
     {
         var piece = new MapTemplate { Width = area.Width, Height = area.Height };
-        piece.BaseZ = AverageZ(area.Location + piece.Middle);
+        piece.BaseZ = BaseAt(area.Location + piece.Middle);
 
         foreach (MapStatic item in objects)
         {
@@ -462,6 +495,9 @@ public sealed class AreaEditor(IAreaMap map, Random random)
 
         return piece;
     }
+
+    // What a piece is measured from. The ground may lie several floors below the one that is shown.
+    private int BaseAt(Point tile) => Settings.Take.View is { IsOn: true } view ? view.FloorZ : AverageZ(tile);
 
     // The middle of a tile, as the game has it for whoever stands there
     private int AverageZ(Point tile)

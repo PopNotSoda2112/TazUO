@@ -6,6 +6,7 @@ using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
+using ClassicUO.Game.Managers.MapEditing;
 using ClassicUO.Game.Map;
 using ClassicUO.Renderer;
 using ClassicUO.Utility;
@@ -72,6 +73,10 @@ namespace ClassicUO.Game.Scenes
 
         // Whether the last pass was for the map editor, which passes through what stands on the ground
         private bool _selectedOnlyGround;
+
+        // The heights the map editor shows, or null to hide roofs as usual
+        private HeightView _heightView;
+        private int _selectedInView;
         private bool _selectionDirty = true;
         private Point _lastSelectionMousePosition = new Point(int.MinValue, int.MinValue);
         private GameObject _lastWorldSelectionObject;
@@ -110,6 +115,12 @@ namespace ClassicUO.Game.Scenes
             int playerY = _world.Player.Y;
             int playerZ = _world.Player.Z;
 
+            if (_heightView != _world.MapEditor.ActiveView)
+            {
+                _heightView = _world.MapEditor.ActiveView;
+                force = true;
+            }
+
             if (
                 playerX == _oldPlayerX && playerY == _oldPlayerY && playerZ == _oldPlayerZ && !force
             )
@@ -124,7 +135,13 @@ namespace ClassicUO.Game.Scenes
             sbyte maxGroundZ = 127;
             _maxGroundZ = 127;
             _maxZ = 127;
-            _noDrawRoofs = !ProfileManager.CurrentProfile.DrawRoofs;
+            _noDrawRoofs = !ProfileManager.CurrentProfile.DrawRoofs && _heightView == null;
+
+            if (_heightView != null)
+            {
+                return;
+            }
+
             int bx = playerX;
             int by = playerY;
             Chunk chunk = _world.Map.GetChunk(bx, by, false);
@@ -771,7 +788,7 @@ namespace ClassicUO.Game.Scenes
                     {
                         GameObject next = tile.TNext;
 
-                        if (tile.Z > obj.Z && (tile is Static || tile is Multi))
+                        if (tile.Z > obj.Z && (tile is Static || tile is Multi) && !IsOutOfView(tile))
                         {
                             ref StaticTiles itemData = ref Client.Game.UO.FileManager.TileData.GetStaticTile(tile.Graphic);
 
@@ -817,7 +834,8 @@ namespace ClassicUO.Game.Scenes
                 && allowSelection
                 && obj.Z <= _maxGroundZ
                 && obj.AllowedToDraw
-                && (obj is Land || !_world.MapEditor.EditsGround)
+                && (obj is Land || !_world.MapEditor.EditsGround
+                    || _world.MapEditor.FindsFloors && obj is Static { IsEditorPreview: false } floor && IsFloor(floor.ItemData))
                 && obj.CheckMouseSelection()
             )
             {
@@ -860,7 +878,7 @@ namespace ClassicUO.Game.Scenes
         /// </summary>
         private bool IsWorldSelectionValid(GameObject obj)
         {
-            if (obj.IsDestroyed || !obj.AllowedToDraw)
+            if (obj.IsDestroyed || !obj.AllowedToDraw || IsOutOfView(obj))
             {
                 return false;
             }
@@ -1008,6 +1026,14 @@ namespace ClassicUO.Game.Scenes
             bucket.Add(new LightOccluder { X = obj.X, Z = z });
         }
 
+        private bool IsOutOfView(GameObject obj) => _heightView != null && obj switch
+        {
+            Land land => !_heightView.IncludesGround(land.IsStretched ? land.AverageZ : land.Z),
+            // A preview shows where something would go, so that it can be lifted back into view
+            PlayerMobile or Static { IsEditorPreview: true } => false,
+            _ => !_heightView.Includes(obj.Z)
+        };
+
         private unsafe bool AddTileToRenderList(
             GameObject obj,
             bool useObjectHandles,
@@ -1023,6 +1049,11 @@ namespace ClassicUO.Game.Scenes
                 if (UpdateDrawPosition || obj.IsPositionChanged)
                 {
                     obj.UpdateRealScreenPosition(_offset.X, _offset.Y);
+                }
+
+                if (IsOutOfView(obj))
+                {
+                    continue;
                 }
 
                 int screenX = obj.RealScreenPosition.X;

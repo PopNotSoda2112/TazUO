@@ -1409,6 +1409,17 @@ namespace ClassicUO.Game.Scenes
             return ok;
         }
 
+        /// <summary>
+        /// Whether a key undoes or redoes a change to the map. The chat line has an undo of its own, which would bring back,
+        /// unseen, what was last said.
+        /// </summary>
+        /// <param name="key">The key that went down</param>
+        /// <returns>Whether to keep it from the chat line</returns>
+        internal bool TakesKeyFromChat(SDL.SDL_Keycode key) => Keyboard.Ctrl
+            && key is SDL.SDL_Keycode.SDLK_Z or SDL.SDL_Keycode.SDLK_Y
+            && _world.MapEditor.IsOpen
+            && UIManager.KeyboardFocusControl == UIManager.SystemChat?.TextBoxControl;
+
         private bool HandleMapEditorKey(SDL.SDL_Keycode key)
         {
             if (!_world.MapEditor.IsOpen)

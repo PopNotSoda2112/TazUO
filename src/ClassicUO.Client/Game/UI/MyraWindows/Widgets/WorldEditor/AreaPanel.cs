@@ -234,7 +234,7 @@ public sealed class AreaPanel : VerticalStackPanel
         var heights = new RadioGroup<PasteHeight>(
             TazLang.Get("worldeditor_paste_height", "Put it down"),
             paste.Height,
-            new RadioOption<PasteHeight>(PasteHeight.Level, TazLang.Get("worldeditor_paste_level", "In one piece, level with the ground at its middle")),
+            new RadioOption<PasteHeight>(PasteHeight.Level, TazLang.Get("worldeditor_paste_base", "In one piece, level with the ground or the floor shown")),
             new RadioOption<PasteHeight>(PasteHeight.Follow, TazLang.Get("worldeditor_paste_follow", "With each object on the ground below it, for hills")),
             new RadioOption<PasteHeight>(PasteHeight.Same, TazLang.Get("worldeditor_paste_same", "At the heights it had"))
         );

@@ -23,7 +23,7 @@ public sealed partial class MapEditor : IAreaMap
     private Point? _corner;
     private bool _cornerWaits;
     private Rectangle? _outline;
-    private (Point At, int Lift, PasteHeight Height, MapTemplate? Piece, int Answers) _previewed;
+    private (Point At, int Lift, PasteHeight Height, MapTemplate? Piece, int Answers, int ViewVersion) _previewed;
     private int _answers;
 
     /// <summary>The chosen area, the copied piece, and the work of the tools for areas</summary>
@@ -109,7 +109,14 @@ public sealed partial class MapEditor : IAreaMap
     /// <returns>Whether to mark it</returns>
     public bool MarksInArea(int x, int y, int z, ushort graphic)
     {
-        if (Layer != MapEditorLayer.Areas || !IsOpen || Area.Selection is not { } area || !area.Contains(x, y))
+        if (Layer != MapEditorLayer.Areas || !IsOpen)
+            return false;
+
+        // Upstairs the ground that shows the edge may be hidden
+        if (ActiveView != null && IsOnOutline(x, y))
+            return true;
+
+        if (Area.Selection is not { } area || !area.Contains(x, y))
             return false;
 
         SwapSettings swap = Area.Settings.Swap;
@@ -194,6 +201,7 @@ public sealed partial class MapEditor : IAreaMap
         AreaProblem.NothingCopied => TazLang.Get("worldeditor_problem_nothingcopied", "Copy an area or choose a template first."),
         AreaProblem.OutsideMap => TazLang.Get("worldeditor_problem_outside", "Part of it would be outside the map."),
         AreaProblem.TooHighOrLow => TazLang.Get("worldeditor_problem_height", "Part of it would be too high or too low for the map."),
+        AreaProblem.OutOfView => TazLang.Get("worldeditor_problem_outofview", "That would be outside the heights that are shown."),
         _ => string.Empty
     };
 
@@ -330,7 +338,7 @@ public sealed partial class MapEditor : IAreaMap
         }
 
         _outline = Area.PlaceFor(middle);
-        var wanted = (middle, Lift, Area.Settings.Paste.Height, Area.Copied, _answers);
+        var wanted = (middle, Lift, Area.Settings.Paste.Height, Area.Copied, _answers, View.Version);
 
         if (_previewed == wanted)
         {

@@ -193,6 +193,66 @@ public class AreaEditorTests : IAreaMap
     }
 
     [Fact]
+    public void WhatIsHidden_IsLeftAlone_AndNothingGoesThere()
+    {
+        var view = new HeightView();
+        _area.Settings.Take.View = view;
+        view.ShowFloor(20);
+        Add(10, 10, 0, WALL, 0);
+        Add(10, 10, 20, WALL, 0);
+        Add(10, 10, 40, WALL, 0);
+        Choose(10, 10, 10, 10);
+
+        _area.Settings.Fill.Kind = AreaFill.Object;
+        _area.Settings.Fill.Graphic = TREE;
+        _area.Fill().Should().Be(AreaProblem.OutOfView);
+        _area.Move();
+        _area.Put(new Point(12, 10), 20).Should().Be(AreaProblem.OutOfView);
+        _area.IsMoving.Should().BeTrue();
+        _sent.Should().Be(0);
+
+        _area.Delete().Should().Be(AreaProblem.None);
+        _objects.Should().BeEquivalentTo([new MapStatic(10, 10, 0, WALL, 0), new MapStatic(10, 10, 40, WALL, 0)]);
+    }
+
+    [Fact]
+    public void HiddenGround_IsLeftAlone()
+    {
+        var view = new HeightView();
+        _area.Settings.Take.View = view;
+        Raise(new Rectangle(20, 20, 10, 10), 20);
+        view.ShowFloor(20);
+        view.ShowAllGround(false);
+        _area.Settings.Fill.Kind = AreaFill.GroundTile;
+        _area.Settings.Fill.Tile = WATER;
+
+        Choose(15, 25, 25, 25);
+        _area.Fill().Should().Be(AreaProblem.None);
+
+        _land[new Point(15, 25)].Graphic.Should().Be(GRASS);
+        _land[new Point(25, 25)].Graphic.Should().Be(WATER);
+    }
+
+    [Fact]
+    public void ARoomUpstairs_ComesDownOnTheGround_OrOnAnotherFloor()
+    {
+        var view = new HeightView();
+        _area.Settings.Take.View = view;
+        Raise(new Rectangle(5, 5, 10, 10), -40);
+        Add(10, 10, 20, WALL, 0);
+        Choose(10, 10, 10, 10);
+
+        view.ShowFloor(20);
+        _area.Copy();
+        view.ShowFloor(40);
+        _area.Put(new Point(30, 30), 0);
+        view.Turn(false);
+        _area.Put(new Point(32, 30), 0);
+
+        _objects.Should().Contain([new MapStatic(30, 30, 40, WALL, 0), new MapStatic(32, 30, 0, WALL, 0)]);
+    }
+
+    [Fact]
     public void Swap_KeepsTheColourUnlessOneIsGiven_AndLeavesTheOtherLayerAlone()
     {
         Add(10, 10, 0, WALL, 9);
