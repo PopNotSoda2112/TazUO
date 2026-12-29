@@ -49,6 +49,9 @@ namespace ClassicUO.Game.Scenes
             _maxPixel,
             _lastCamOffset;
         private bool _noDrawRoofs;
+        /// <summary>What is taken off a place in the world, in pixels, to get its place in the view</summary>
+        internal Point DrawOffset => _offset;
+
         private Point _offset,
             _maxTile,
             _minTile,

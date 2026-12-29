@@ -1307,6 +1307,8 @@ namespace ClassicUO.Game.Scenes
                 _multi = null;
             }
 
+            _world.MapEditor.Update();
+
             if (_isMouseLeftDown && !Client.Game.UO.GameCursor.ItemHold.Enabled)
                 UpdateWhenLeftClickHeld();
 
@@ -1326,6 +1328,13 @@ namespace ClassicUO.Game.Scenes
         /// </remarks>
         private void UpdateWhenLeftClickHeld()
         {
+            if (_world.MapEditor.IsStroking)
+            {
+                _world.MapEditor.ContinueStroke();
+
+                return;
+            }
+
             if (
                 _world.CustomHouseManager != null
                 && _world.CustomHouseManager.SelectedGraphic != 0

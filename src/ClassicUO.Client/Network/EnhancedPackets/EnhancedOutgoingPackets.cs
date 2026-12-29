@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using ClassicUO.Game.Managers.MapEditing;
 using ClassicUO.IO;
 
 namespace ClassicUO.Network;
@@ -6,6 +7,8 @@ namespace ClassicUO.Network;
 internal static class EnhancedOutgoingPackets
 {
     public static HashSet<EnhancedPacketType> EnabledPackets = new();
+
+    private const ushort MAP_EDIT = 0xFE06;
 
     //Example server side packet handler:
     // private static void TazUOEnhancedPacket(NetState state, SpanReader reader)
@@ -118,7 +121,53 @@ internal static class EnhancedOutgoingPackets
     {
         const ushort MAP_EDITS_REQUEST = 0xFE05;
 
-        StackDataWriter writer = StartExtendedCommand(MAP_EDITS_REQUEST, 0);
+        const byte HAS_EDITOR_WINDOW = 1;
+
+        StackDataWriter writer = StartExtendedCommand(MAP_EDITS_REQUEST, 1);
+        writer.WriteUInt8(HAS_EDITOR_WINDOW);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    /// <summary>Asks our server's world editor to change the map. It makes every change or none.</summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="map">The map's number</param>
+    /// <param name="group">Requests in a row with the same number are undone together</param>
+    /// <param name="changes">At least one change, and at most 2048</param>
+    public static void Send_MapEdit(this AsyncNetClient socket, byte map, int group, IReadOnlyList<MapStaticChange> changes)
+    {
+        const int FIXED_LENGTH = 1 + 1 + 4 + 2;
+
+        int length = FIXED_LENGTH;
+
+        foreach (MapStaticChange change in changes)
+            length += 1 + (change.From.HasValue ? MapStatic.PACKET_LENGTH : 0) + (change.To.HasValue ? MapStatic.PACKET_LENGTH : 0);
+
+        StackDataWriter writer = StartExtendedCommand(MAP_EDIT, length);
+        writer.WriteUInt8((byte)MapEditCommand.Change);
+        writer.WriteUInt8(map);
+        writer.WriteInt32BE(group);
+        writer.WriteUInt16BE((ushort)changes.Count);
+
+        foreach (MapStaticChange change in changes)
+        {
+            writer.WriteUInt8((byte)((change.From.HasValue ? 1 : 0) | (change.To.HasValue ? 2 : 0)));
+            change.From?.Write(ref writer);
+            change.To?.Write(ref writer);
+        }
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    /// <summary>Asks our server's world editor for something that needs no details</summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="command">Anything but <see cref="MapEditCommand.Change"/></param>
+    public static void Send_MapEditCommand(this AsyncNetClient socket, MapEditCommand command)
+    {
+        StackDataWriter writer = StartExtendedCommand(MAP_EDIT, 1);
+        writer.WriteUInt8((byte)command);
 
         socket.Send(writer.BufferWritten);
         writer.Dispose();

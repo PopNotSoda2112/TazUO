@@ -17,6 +17,9 @@ namespace ClassicUO.Game.GameObjects
 
         private int _canBeTransparent;
 
+        /// <summary>Shows where the world editor would put something. Not part of the map: the mouse and pathfinding ignore it.</summary>
+        public bool IsEditorPreview;
+
         /// <summary>
         /// Gets the display graphic for this static, applying tree-to-stump replacement if enabled.
         /// </summary>
@@ -81,7 +84,7 @@ namespace ClassicUO.Game.GameObjects
             bool partial = ItemData.IsPartialHue;
             bool isSelected = SelectedObject.Object == this;
 
-            if (isSelected && _profile.HighlightGameObjects)
+            if (isSelected && (_profile.HighlightGameObjects || World.MapEditor.MarksObjects))
             {
                 hue = Constants.HIGHLIGHT_CURRENT_OBJECT_HUE;
                 partial = false;
@@ -120,6 +123,9 @@ namespace ClassicUO.Game.GameObjects
 
             Vector3 hueVec = ShaderHueTranslator.GetHueVector(hue, partial, AlphaHue / 255f);
 
+            if (IsEditorPreview)
+                hueVec.Z *= 0.6f;
+
             graphic = GetDisplayGraphic(graphic);
             bool isTree = graphic == Constants.TREE_REPLACE_GRAPHIC;
 
@@ -152,7 +158,7 @@ namespace ClassicUO.Game.GameObjects
         public override bool CheckMouseSelection()
         {
             // Early return if already selected
-            if (SelectedObject.Object == this)
+            if (SelectedObject.Object == this || IsEditorPreview)
             {
                 return false;
             }

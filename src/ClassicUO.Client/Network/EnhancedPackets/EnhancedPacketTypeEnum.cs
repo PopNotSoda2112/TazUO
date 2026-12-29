@@ -15,5 +15,8 @@ public enum EnhancedPacketType : ushort
     TransmogrifyLooks = 0x4646,
 
     /// <summary>Also our own: a piece of the map that the server's world editor changed</summary>
-    MapBlock = 0x4647
+    MapBlock = 0x4647,
+
+    /// <summary>Also our own: how things stand with the world editor, after each of its requests</summary>
+    MapEditorState = 0x4648
 }
