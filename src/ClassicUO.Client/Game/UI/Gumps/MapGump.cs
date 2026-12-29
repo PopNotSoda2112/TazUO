@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
+using ClassicUO.Configuration;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Input;
@@ -21,11 +22,16 @@ namespace ClassicUO.Game.UI.Gumps
         private HitBox _hit;
         private Texture2D _mapTexture;
         private ResizePic mapGump;
+        private readonly PaperMapView _view;
 
         private uint _pinTimer;
 
         public MapGump(World world, uint serial, ushort gumpid, int width, int height) : base(world, serial, 0)
         {
+            _view = new PaperMapView(width, height, ProfileManager.CurrentProfile?.WorldMapFlipMap ?? true);
+            width = _view.Width;
+            height = _view.Height;
+
             AcceptMouseInput = false;
             CanMove = true;
             CanCloseWithRightClick = true;
@@ -136,7 +142,8 @@ namespace ClassicUO.Game.UI.Gumps
             menu.ContextMenu.Add(new ContextMenuItemEntry("Close", () => { Dispose(); }));
             menu.CanCloseWithRightClick = false;
 
-            Add(new GumpPic(width - 20, height - 20, 0x0139D, 0));
+            // North is the upper right corner of a turned map, which is empty
+            Add(_view.IsTurned ? new GumpPic(width - 30, 41, 0x0139D, 0) : new GumpPic(width - 20, height - 20, 0x0139D, 0));
             Add(menu);
         }
 
@@ -168,9 +175,8 @@ namespace ClassicUO.Game.UI.Gumps
 
         public void AddPin(int x, int y)
         {
-            var c = new PinControl(x, y);
-            c.X += c.Width + 5;
-            c.Y += c.Height;
+            Point place = _view.ToWindow(x, y);
+            var c = new PinControl(_hit.X + place.X, _hit.Y + place.Y - PinControl.TIP_Y);
             c.NumberText = (_container.Count + 1).ToString();
             _container.Add(c);
             Add(c);
@@ -182,8 +188,8 @@ namespace ClassicUO.Game.UI.Gumps
                 //    finalX = int(mapinfo.MapOrigin.X + multiX)
                 //    finalY = int(mapinfo.MapOrigin.Y + multiY)
 
-                float scaleX = mapEndX > mapX ? (float)(mapEndX - mapX) / 300f : 1f;
-                float scaleY = mapEndY > mapY ? (float)(mapEndY - mapY) / 300f : 1f;
+                float scaleX = mapEndX > mapX ? (float)(mapEndX - mapX) / _view.MapWidth : 1f;
+                float scaleY = mapEndY > mapY ? (float)(mapEndY - mapY) / _view.MapHeight : 1f;
 
                 if (CUOEnviroment.Debug)
                     GameActions.Print(World, $"Width: {Width}, Height: {Height}, ScaleX: {scaleX}, ScaleY: {scaleY}, Facet: {mapFacet}, MapData: {mapX}, {mapY}, {mapEndX}, {mapEndY}");
@@ -267,18 +273,18 @@ namespace ClassicUO.Game.UI.Gumps
                     {
                         _currentPin.X = _hit.X;
                     }
-                    else if (_currentPin.X >= _hit.Width)
+                    else if (_currentPin.X > _hit.X + _hit.Width)
                     {
-                        _currentPin.X = _hit.Width;
+                        _currentPin.X = _hit.X + _hit.Width;
                     }
 
-                    if (_currentPin.Y < _hit.Y)
+                    if (_currentPin.Y < _hit.Y - PinControl.TIP_Y)
                     {
-                        _currentPin.Y = _hit.Y;
+                        _currentPin.Y = _hit.Y - PinControl.TIP_Y;
                     }
-                    else if (_currentPin.Y >= _hit.Height)
+                    else if (_currentPin.Y > _hit.Y + _hit.Height - PinControl.TIP_Y)
                     {
-                        _currentPin.Y = _hit.Height;
+                        _currentPin.Y = _hit.Y + _hit.Height - PinControl.TIP_Y;
                     }
 
 
@@ -294,10 +300,10 @@ namespace ClassicUO.Game.UI.Gumps
 
             if (Math.Abs(offset.X) < 5 && Math.Abs(offset.Y) < 5)
             {
-                if (PlotState != 0 && _currentPin == null && _pinTimer > Time.Ticks)
+                if (PlotState != 0 && _currentPin == null && _pinTimer > Time.Ticks && _view.TryToMap(e.X, e.Y, out Point point))
                 {
-                    ushort x = (ushort)(e.X + 5);
-                    ushort y = (ushort)e.Y;
+                    ushort x = (ushort)point.X;
+                    ushort y = (ushort)point.Y;
 
                     AsyncNetClient.Socket.Send_MapMessage(LocalSerial,
                                                      1,
@@ -319,12 +325,21 @@ namespace ClassicUO.Game.UI.Gumps
 
             Vector3 hueVector = ShaderHueTranslator.GetHueVector(0);
 
-            batcher.Draw
-            (
-                _mapTexture,
-                new Rectangle(x + _hit.X, y + _hit.Y, _hit.Width, _hit.Height),
-                hueVector
-            );
+            if (_mapTexture != null)
+            {
+                batcher.Draw
+                (
+                    _mapTexture,
+                    new Vector2(x + _hit.X + _hit.Width / 2f, y + _hit.Y + _hit.Height / 2f),
+                    null,
+                    hueVector,
+                    _view.Rotation,
+                    new Vector2(_mapTexture.Width / 2f, _mapTexture.Height / 2f),
+                    new Vector2(_view.Scale * _view.MapWidth / _mapTexture.Width, _view.Scale * _view.MapHeight / _mapTexture.Height),
+                    SpriteEffects.None,
+                    0f
+                );
+            }
 
             Texture2D texture = SolidColorTextureCache.GetTexture(Color.White);
 
@@ -344,8 +359,8 @@ namespace ClassicUO.Game.UI.Gumps
                 batcher.DrawLine
                 (
                     texture,
-                    new Vector2(c0.ScreenCoordinateX, c0.ScreenCoordinateY),
-                    new Vector2(c1.ScreenCoordinateX, c1.ScreenCoordinateY),
+                    new Vector2(c0.ScreenCoordinateX, c0.ScreenCoordinateY + PinControl.TIP_Y),
+                    new Vector2(c1.ScreenCoordinateX, c1.ScreenCoordinateY + PinControl.TIP_Y),
                     hueVector,
                     1,
                     0f
@@ -479,6 +494,9 @@ namespace ClassicUO.Game.UI.Gumps
 
         private class PinControl : Control
         {
+            /// <summary>How far down the pin's picture its tip is, at the left edge</summary>
+            public const int TIP_Y = 9;
+
             private readonly GumpPic _pic;
             private readonly RenderedText _text;
 
