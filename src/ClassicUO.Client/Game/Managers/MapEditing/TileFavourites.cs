@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
@@ -14,9 +15,6 @@ namespace ClassicUO.Game.Managers.MapEditing;
 /// </summary>
 public sealed class TileFavourites
 {
-    /// <summary>How many of the tiles used last are remembered</summary>
-    public const int MAX_RECENT = 60;
-
     private readonly string _path;
     private readonly TileFavouritesFile _file;
 
@@ -28,25 +26,45 @@ public sealed class TileFavourites
         _file = File.Exists(path)
             ? ConfigurationResolver.Load(path, TileFavouritesJsonContext.Default.TileFavouritesFile) ?? new TileFavouritesFile()
             : new TileFavouritesFile();
+        Objects = new TileList(_file.Favourites, _file.Recent, Save);
+        Ground = new TileList(_file.GroundFavourites, _file.GroundRecent, Save);
     }
 
+    /// <summary>Those for objects</summary>
+    public TileList Objects { get; }
+
+    /// <summary>Those for the ground</summary>
+    public TileList Ground { get; }
+
+    private void Save() => ConfigurationResolver.Save(_file, _path, TileFavouritesJsonContext.Default.TileFavouritesFile);
+}
+
+/// <summary>The favourites and the last used tiles of one kind. Made by <see cref="TileFavourites"/>, which keeps them.</summary>
+/// <param name="favourites">The favourites, in the order they were added</param>
+/// <param name="recent">The tiles used last, the newest first</param>
+/// <param name="save">Called after every change</param>
+public sealed class TileList(List<ushort> favourites, List<ushort> recent, Action save)
+{
+    /// <summary>How many of the tiles used last are remembered</summary>
+    public const int MAX_RECENT = 60;
+
     /// <summary>The favourites, in the order they were added</summary>
-    public IReadOnlyList<ushort> Favourites => _file.Favourites;
+    public IReadOnlyList<ushort> Favourites => favourites;
 
     /// <summary>The tiles used last, the newest first</summary>
-    public IReadOnlyList<ushort> Recent => _file.Recent;
+    public IReadOnlyList<ushort> Recent => recent;
 
     /// <summary>Marks a tile as a favourite, or no longer</summary>
     /// <param name="graphic">The tile</param>
     /// <returns>Whether it is one now</returns>
     public bool Toggle(ushort graphic)
     {
-        bool added = !_file.Favourites.Remove(graphic);
+        bool added = !favourites.Remove(graphic);
 
         if (added)
-            _file.Favourites.Add(graphic);
+            favourites.Add(graphic);
 
-        Save();
+        save();
 
         return added;
     }
@@ -55,19 +73,17 @@ public sealed class TileFavourites
     /// <param name="graphic">The tile</param>
     public void Use(ushort graphic)
     {
-        if (_file.Recent.Count > 0 && _file.Recent[0] == graphic)
+        if (recent.Count > 0 && recent[0] == graphic)
             return;
 
-        _file.Recent.Remove(graphic);
-        _file.Recent.Insert(0, graphic);
+        recent.Remove(graphic);
+        recent.Insert(0, graphic);
 
-        if (_file.Recent.Count > MAX_RECENT)
-            _file.Recent.RemoveRange(MAX_RECENT, _file.Recent.Count - MAX_RECENT);
+        if (recent.Count > MAX_RECENT)
+            recent.RemoveRange(MAX_RECENT, recent.Count - MAX_RECENT);
 
-        Save();
+        save();
     }
-
-    private void Save() => ConfigurationResolver.Save(_file, _path, TileFavouritesJsonContext.Default.TileFavouritesFile);
 }
 
 /// <summary>What <see cref="TileFavourites"/> keeps on disk</summary>
@@ -78,6 +94,12 @@ public sealed class TileFavouritesFile
 
     /// <summary>The tiles used last, the newest first</summary>
     public List<ushort> Recent { get; set; } = [];
+
+    /// <summary>The favourites for the ground</summary>
+    public List<ushort> GroundFavourites { get; set; } = [];
+
+    /// <summary>The ground tiles used last</summary>
+    public List<ushort> GroundRecent { get; set; } = [];
 }
 
 [JsonSerializable(typeof(TileFavouritesFile))]

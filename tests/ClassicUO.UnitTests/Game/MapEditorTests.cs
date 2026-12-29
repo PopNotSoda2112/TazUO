@@ -70,19 +70,20 @@ public class MapEditorTests
 
         try
         {
-            var favourites = new TileFavourites(path);
+            var favourites = new TileFavourites(path).Objects;
             favourites.Toggle(7).Should().BeTrue();
             favourites.Toggle(8).Should().BeTrue();
             favourites.Toggle(7).Should().BeFalse();
 
-            for (ushort graphic = 1; graphic <= TileFavourites.MAX_RECENT + 5; graphic++)
+            for (ushort graphic = 1; graphic <= TileList.MAX_RECENT + 5; graphic++)
                 favourites.Use(graphic);
 
             favourites.Use(30);
 
-            var again = new TileFavourites(path);
+            TileList again = new TileFavourites(path).Objects;
+            new TileFavourites(path).Ground.Recent.Should().BeEmpty();
             again.Favourites.Should().Equal(8);
-            again.Recent.Should().HaveCount(TileFavourites.MAX_RECENT).And.OnlyHaveUniqueItems();
+            again.Recent.Should().HaveCount(TileList.MAX_RECENT).And.OnlyHaveUniqueItems();
             again.Recent[0].Should().Be(30);
         }
         finally

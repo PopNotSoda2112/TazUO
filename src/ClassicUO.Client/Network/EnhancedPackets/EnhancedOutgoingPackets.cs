@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ClassicUO.Game.Managers.MapEditing;
 using ClassicUO.IO;
@@ -161,9 +162,33 @@ internal static class EnhancedOutgoingPackets
         writer.Dispose();
     }
 
+    /// <summary>Asks our server's world editor to change the ground. It makes every change or none.</summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="map">The map's number</param>
+    /// <param name="group">Requests in a row with the same number are undone together</param>
+    /// <param name="movesObjects">Whether what stands there goes up and down with it</param>
+    /// <param name="changes">At least one change, and at most 2048</param>
+    public static void Send_MapLandEdit(this AsyncNetClient socket, byte map, int group, bool movesObjects, ReadOnlySpan<MapLandChange> changes)
+    {
+        const int FIXED_LENGTH = 1 + 1 + 4 + 1 + 2;
+
+        StackDataWriter writer = StartExtendedCommand(MAP_EDIT, FIXED_LENGTH + changes.Length * MapLandChange.PACKET_LENGTH);
+        writer.WriteUInt8((byte)MapEditCommand.ChangeLand);
+        writer.WriteUInt8(map);
+        writer.WriteInt32BE(group);
+        writer.WriteBool(movesObjects);
+        writer.WriteUInt16BE((ushort)changes.Length);
+
+        foreach (MapLandChange change in changes)
+            change.Write(ref writer);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
     /// <summary>Asks our server's world editor for something that needs no details</summary>
     /// <param name="socket">The connection</param>
-    /// <param name="command">Anything but <see cref="MapEditCommand.Change"/></param>
+    /// <param name="command">Undo, redo or save</param>
     public static void Send_MapEditCommand(this AsyncNetClient socket, MapEditCommand command)
     {
         StackDataWriter writer = StartExtendedCommand(MAP_EDIT, 1);

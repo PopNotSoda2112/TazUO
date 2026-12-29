@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using ClassicUO.Assets;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.UI.MyraWindows;
@@ -22,7 +23,24 @@ public enum MapEditorTool
     Height,
     Colour,
     Delete,
-    Pick
+    Pick,
+
+    /// <summary>Paints a kind of ground, with a border around it</summary>
+    Ground,
+
+    /// <summary>Paints one tile of ground</summary>
+    GroundTile,
+    Raise,
+    Lower,
+    Level,
+    Smooth
+}
+
+/// <summary>What the world editor works on</summary>
+public enum MapEditorLayer
+{
+    Objects,
+    Ground
 }
 
 /// <summary>At which height a new object goes</summary>
@@ -47,6 +65,7 @@ public sealed class MapEditor
 {
     private const int DRAG_THRESHOLD = 8;
     private const int WHEEL_GROUP_MS = 1000;
+    private const int MAX_CHANGES = 2048;
 
     private readonly World _world;
     private readonly HashSet<Point> _strokeTiles = [];
@@ -67,9 +86,18 @@ public sealed class MapEditor
     private uint _wheeledAt;
     private Point _wheelMouse;
 
+    private Point? _brushAt;
+    private Point _groundAt;
+    private Point _groundPlayer;
+    private int _unanswered;
+
     /// <summary>Made once for each world</summary>
     /// <param name="world">The world whose map is edited</param>
-    public MapEditor(World world) => _world = world;
+    public MapEditor(World world)
+    {
+        _world = world;
+        Ground = new GroundEditor(tile => ReadLand(tile.X, tile.Y), SendLand, new Random());
+    }
 
     /// <summary>Raised when anything the window shows has changed</summary>
     public event Action Changed;
@@ -79,6 +107,12 @@ public sealed class MapEditor
 
     /// <summary>The tool in use</summary>
     public MapEditorTool Tool { get; private set; }
+
+    /// <summary>Whether the tools are those for objects or for the ground</summary>
+    public MapEditorLayer Layer { get; private set; }
+
+    /// <summary>The settings and the work of the tools for the ground</summary>
+    public GroundEditor Ground { get; }
 
     /// <summary>The tile to place</summary>
     public ushort Graphic { get; private set; }
@@ -119,10 +153,24 @@ public sealed class MapEditor
     public bool WantsClick(bool copies) => OwnsMouse || copies && IsOpen && !_world.TargetManager.IsTargeting;
 
     /// <summary>Whether the object under the mouse is what a click would act on, so that it should stand out</summary>
-    public bool MarksObjects => OwnsMouse && Tool != MapEditorTool.Place && _carried == null;
+    public bool MarksObjects => OwnsMouse && !EditsGround && Tool != MapEditorTool.Place && _carried == null;
+
+    /// <summary>Whether the mouse should find the ground and pass through everything that stands on it</summary>
+    public bool EditsGround => Layer == MapEditorLayer.Ground && OwnsMouse;
 
     /// <summary>What the mouse points at, as the map files hold it, or null when it isn't part of the map</summary>
     public MapStatic? Hovered => SelectedObject.Object is Static { IsDestroyed: false } item ? ReadStatic(item) : null;
+
+    /// <summary>The tile of ground under the mouse, or null when that isn't over the world</summary>
+    public MapLandChange? HoveredGround => GroundUnderMouse() is { } at && ReadLand(at.X, at.Y) is { } cell
+        ? new MapLandChange((ushort)at.X, (ushort)at.Y, cell)
+        : null;
+
+    /// <summary>Whether a tile of ground is on the edge of the brush, so that it should stand out. Called for every tile drawn.</summary>
+    /// <param name="x">Its X</param>
+    /// <param name="y">Its Y</param>
+    /// <returns>Whether to mark it</returns>
+    public bool MarksGround(int x, int y) => _brushAt is { } at && Ground.Brush.IsOutline(new Point(x - at.X, y - at.Y));
 
     /// <summary>Reads the server's answer, and opens the window when it asks for that</summary>
     /// <param name="p">The packet, after its version</param>
@@ -141,13 +189,21 @@ public sealed class MapEditor
 
         // What the wheel was raising may not be where it was thought to be
         if (Message.Length > 0)
+        {
             _wheeled = null;
+
+            // The rest of a drag builds on what the server has just refused
+            if (Layer == MapEditorLayer.Ground)
+                _strokeActs = false;
+        }
 
         if (open)
         {
             IsOpen = true;
             WorldEditorWindow.Show(_world);
         }
+        else if (_unanswered > 0 && --_unanswered == 0)
+            Ground.OnAllAnswered();
 
         Changed?.Invoke();
     }
@@ -166,6 +222,8 @@ public sealed class MapEditor
         Unsaved = UndoCount = RedoCount = 0;
         Message = string.Empty;
         IsStroking = false;
+        _unanswered = 0;
+        Ground.OnAllAnswered();
     }
 
     /// <summary>Changes what a click does. Puts down whatever the last tool held, where it was.</summary>
@@ -181,6 +239,39 @@ public sealed class MapEditor
         _strokeActs = false;
         RemoveGhost();
         Changed?.Invoke();
+    }
+
+    /// <summary>Changes between the tools for objects and for the ground, and puts away the one in use</summary>
+    /// <param name="layer">What to work on</param>
+    public void SetLayer(MapEditorLayer layer)
+    {
+        Layer = layer;
+        SetTool(MapEditorTool.None);
+    }
+
+    /// <summary>Changes the brush for the ground</summary>
+    /// <param name="size">How many tiles wide</param>
+    /// <param name="round">Round rather than square</param>
+    public void SetBrush(int size, bool round)
+    {
+        Ground.Brush.Set(size, round);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Chooses the kind of ground to paint, and the tool for it</summary>
+    /// <param name="ground">Its number in <see cref="GroundBorders.Grounds"/></param>
+    public void SetGround(int ground)
+    {
+        Ground.Ground = ground;
+        SetTool(MapEditorTool.Ground);
+    }
+
+    /// <summary>Chooses the one tile of ground to paint, and the tool for it</summary>
+    /// <param name="graphic">Its number</param>
+    public void SetGroundTile(ushort graphic)
+    {
+        Ground.Tile = graphic;
+        SetTool(MapEditorTool.GroundTile);
     }
 
     /// <summary>Chooses the tile to place</summary>
@@ -215,13 +306,13 @@ public sealed class MapEditor
     }
 
     /// <summary>Takes back the last step</summary>
-    public void Undo() => AsyncNetClient.Socket.Send_MapEditCommand(MapEditCommand.Undo);
+    public void Undo() => Send(MapEditCommand.Undo);
 
     /// <summary>Makes the last undone step again</summary>
-    public void Redo() => AsyncNetClient.Socket.Send_MapEditCommand(MapEditCommand.Redo);
+    public void Redo() => Send(MapEditCommand.Redo);
 
     /// <summary>Writes the changes to the map files</summary>
-    public void Save() => AsyncNetClient.Socket.Send_MapEditCommand(MapEditCommand.Save);
+    public void Save() => Send(MapEditCommand.Save);
 
     /// <summary>Lets go of what is being moved or, when nothing is, of the tool</summary>
     /// <returns>Whether there was anything to let go of</returns>
@@ -248,6 +339,18 @@ public sealed class MapEditor
         if (copies || Tool == MapEditorTool.Pick)
         {
             Copy();
+
+            return;
+        }
+
+        if (Layer == MapEditorLayer.Ground)
+        {
+            if (GroundUnderMouse() is { } at)
+            {
+                _strokeActs = true;
+                RestAt(at);
+                Ground.Begin(Tool, at);
+            }
 
             return;
         }
@@ -279,6 +382,13 @@ public sealed class MapEditor
         if (!_strokeActs || !OwnsMouse)
             return;
 
+        if (Layer == MapEditorLayer.Ground)
+        {
+            ContinueGroundStroke();
+
+            return;
+        }
+
         // Over a window
         if (SelectedObject.Object == null)
         {
@@ -307,6 +417,47 @@ public sealed class MapEditor
         Act(from, mouse);
     }
 
+    private void ContinueGroundStroke()
+    {
+        if (GroundUnderMouse() is not { } at)
+        {
+            _strokePaused = true;
+
+            return;
+        }
+
+        if (_strokePaused)
+        {
+            _strokePaused = false;
+            RestAt(at);
+            Ground.Resume(at);
+
+            return;
+        }
+
+        if (!IsResting())
+            RestAt(at);
+
+        Ground.Continue(_groundAt);
+    }
+
+    private void RestAt(Point at)
+    {
+        _groundAt = at;
+        _strokeMouse = MouseInView();
+        _groundPlayer = PlayerTile();
+    }
+
+    // The drag's own work puts other ground under a mouse that hasn't moved, and would lead the brush away
+    private bool IsResting()
+    {
+        Point mouse = MouseInView();
+
+        return _groundPlayer == PlayerTile() && Math.Abs(mouse.X - _strokeMouse.X) < DRAG_THRESHOLD && Math.Abs(mouse.Y - _strokeMouse.Y) < DRAG_THRESHOLD;
+    }
+
+    private Point PlayerTile() => _world.Player is { } player ? new Point(player.X, player.Y) : Point.Zero;
+
     /// <summary>The left button came up</summary>
     public void EndStroke()
     {
@@ -320,6 +471,13 @@ public sealed class MapEditor
     public bool Wheel(bool up)
     {
         int step = up ? 1 : -1;
+
+        if (Layer == MapEditorLayer.Ground)
+        {
+            SetBrush(Ground.Brush.Size + step, Ground.Brush.Round);
+
+            return true;
+        }
 
         switch (Tool)
         {
@@ -353,6 +511,10 @@ public sealed class MapEditor
             _map = _world.Map?.Index ?? -1;
             SetTool(Tool);
         }
+
+        _brushAt = !EditsGround || Tool == MapEditorTool.Pick ? null
+            : IsStroking && _strokeActs && !_strokePaused ? _groundAt
+            : GroundUnderMouse();
 
         MapStatic? next = !OwnsMouse || SelectedObject.Object == null ? null
             : Tool == MapEditorTool.Place ? NextPlace()
@@ -439,6 +601,20 @@ public sealed class MapEditor
 
     private void Copy()
     {
+        if (Layer == MapEditorLayer.Ground)
+        {
+            if (HoveredGround is { } ground)
+            {
+                // Also the height, for whoever wants to level to it
+                if (Ground.Level != null)
+                    Ground.Level = ground.Cell.Z;
+
+                SetGroundTile(ground.Cell.Graphic);
+            }
+
+            return;
+        }
+
         if (Hovered is not { } item)
             return;
 
@@ -506,7 +682,50 @@ public sealed class MapEditor
         if (_world.Map == null)
             return;
 
+        _unanswered++;
         AsyncNetClient.Socket.Send_MapEdit((byte)_world.Map.Index, _group, changes);
+    }
+
+    private void Send(MapEditCommand command)
+    {
+        _unanswered++;
+        AsyncNetClient.Socket.Send_MapEditCommand(command);
+    }
+
+    private void SendLand(List<MapLandChange> changes)
+    {
+        if (_world.Map == null)
+            return;
+
+        for (int start = 0; start < changes.Count; start += MAX_CHANGES)
+        {
+            ReadOnlySpan<MapLandChange> part = CollectionsMarshal.AsSpan(changes).Slice(start, Math.Min(MAX_CHANGES, changes.Count - start));
+            _unanswered++;
+            AsyncNetClient.Socket.Send_MapLandEdit((byte)_world.Map.Index, _group, Ground.MovesObjects, part);
+        }
+    }
+
+    // Black, empty ground isn't drawn and so can't be found by the mouse; the tile there at the player's height will do
+    private Point? GroundUnderMouse() => SelectedObject.Object switch
+    {
+        GameObject item => new Point(item.X, item.Y),
+        null when UIManager.IsMouseOverWorld && _world.Player is { } player => TileAt(MouseInView(), player.Z),
+        _ => null
+    };
+
+    private LandCell? ReadLand(int x, int y)
+    {
+        if (_world.Map == null || OnMap(x, y, 0, 0, 0) == null)
+            return null;
+
+        ref IndexMap block = ref Client.Game.UO.FileManager.Maps.GetIndex(_world.Map.Index, x >> 3, y >> 3);
+
+        if (!block.IsValid())
+            return null;
+
+        MapCells cell = block.MapFile.ReadAt<MapBlock>((long)block.MapAddress).Cells[(y & 7) * 8 + (x & 7)];
+
+        return new LandCell(cell.TileID, cell.Z);
     }
 
     private MapStatic? NextPlace()
