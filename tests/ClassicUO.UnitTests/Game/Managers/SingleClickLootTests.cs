@@ -80,9 +80,9 @@ public class SingleClickLootTests
         Item bag = Add(FIRST + 2, BAG, container.Serial);
         Item vase = Add(FIRST + 3, VASE, container.Serial);
 
-        SingleClickLoot.IsDoubleClickLoot(profile, _world, vase, false, []).Should().BeTrue();
-        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 4, VASE, bag.Serial), false, []).Should().BeTrue();
-        SingleClickLoot.IsDoubleClickLoot(new Profile { DoubleClickToLootInsideContainers = false }, _world, vase, false, []).Should().BeFalse();
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, vase, "vase", false, []).Should().BeTrue();
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 4, VASE, bag.Serial), "vase", false, []).Should().BeTrue();
+        SingleClickLoot.IsDoubleClickLoot(new Profile { DoubleClickToLootInsideContainers = false }, _world, vase, "vase", false, []).Should().BeFalse();
     }
 
     [Fact]
@@ -92,21 +92,29 @@ public class SingleClickLootTests
         Item backpack = Add(FIRST + 1, BAG, MOBILE);
         Item bag = Add(FIRST + 2, BAG, backpack.Serial);
 
-        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 3, VASE, backpack.Serial), false, []).Should().BeFalse();
-        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 4, VASE, bag.Serial), false, []).Should().BeFalse();
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 3, VASE, backpack.Serial), "vase", false, []).Should().BeFalse();
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, Add(FIRST + 4, VASE, bag.Serial), "vase", false, []).Should().BeFalse();
     }
 
     [Theory]
-    [InlineData(1061182, false)]
-    [InlineData((int)ClilocValues.ContentsCount, false)]
-    [InlineData((int)ClilocValues.AppraiseFirst, true)]
-    public void DoubleClick_OpensBagsButLootsUnidentifiedAntiquesWithContainerArt(int cliloc, bool loots)
+    [InlineData("statue", true, (int)ClilocValues.AppraiseFirst)]
+    [InlineData("wooden box", true, (int)ClilocValues.AppraiseFirst)]
+    [InlineData("statue", true, 1072789)]
+    [InlineData("barrel", true, 1072789)]
+    [InlineData("Keg", true, 1072789)]
+    [InlineData("crystal ball", true, 1072789)]
+    [InlineData("barrel", false, 1072789, (int)ClilocValues.ContentsWithWeightLimit)]
+    [InlineData("barrel", false)]
+    [InlineData("bag", false, 1072789)]
+    [InlineData("apple barrel", false, 1072789)]
+    [InlineData("book", false, 1072789)]
+    public void DoubleClick_OpensContainersButLootsAntiquesWithTheirArt(string tile, bool loots, params int[] clilocs)
     {
         var profile = new Profile { DoubleClickToLootInsideContainers = true };
         Item chest = Add(FIRST + 1, BAG);
-        Item statue = Add(FIRST + 2, STATUE, chest.Serial);
+        Item item = Add(FIRST + 2, STATUE, chest.Serial);
 
-        SingleClickLoot.IsDoubleClickLoot(profile, _world, statue, true, [cliloc]).Should().Be(loots);
+        SingleClickLoot.IsDoubleClickLoot(profile, _world, item, tile, true, clilocs).Should().Be(loots);
     }
 
     private Item Add(uint serial, ushort graphic, uint container = 0xFFFF_FFFF)

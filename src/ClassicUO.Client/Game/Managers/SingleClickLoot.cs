@@ -13,6 +13,9 @@ namespace ClassicUO.Game.Managers
         // Spellbooks, runebooks and readable books share no tooltip line, only what tile data calls them
         private static readonly string[] _bookWords = ["book", "tome", "datacron"];
 
+        // Tile data has these antiques as containers. A real barrel that can be opened says what it holds.
+        private static readonly string[] _antiqueNames = ["barrel", "keg", "statue", "crystal ball"];
+
         /// <summary>Whether the player's options turn it on for a container</summary>
         /// <param name="world">The world the container is in</param>
         /// <param name="container">The container whose window is open</param>
@@ -71,17 +74,43 @@ namespace ClassicUO.Game.Managers
         /// <param name="item">The item that was double-clicked</param>
         /// <returns>True when it does. Never for what the player or another mobile carries.</returns>
         public static bool IsDoubleClickLoot(World world, Item item) =>
-            CanLoot(item) && IsDoubleClickLoot(ProfileManager.CurrentProfile, world, item, item.ItemData.IsContainer, world.OPL.GetClilocs(item.Serial));
+            CanLoot(item)
+            && IsDoubleClickLoot(
+                ProfileManager.CurrentProfile,
+                world,
+                item,
+                item.ItemData.Name,
+                item.ItemData.IsContainer,
+                world.OPL.GetClilocs(item.Serial)
+            );
 
-        internal static bool IsDoubleClickLoot(Profile? profile, World world, Item item, bool flaggedAsContainer, int[] clilocs)
+        internal static bool IsDoubleClickLoot(
+            Profile? profile,
+            World world,
+            Item item,
+            string? tileName,
+            bool flaggedAsContainer,
+            int[] clilocs
+        )
         {
             if (profile?.DoubleClickToLootInsideContainers != true || world.Items.Get(item.RootContainer) == null)
                 return false;
 
-            // Double-clicking opens bags and books. Some antiques only share their art, such as statues.
-            return !flaggedAsContainer
-                || GetKind(clilocs, null, true) == SingleClickLootKinds.Unidentified;
+            if (!flaggedAsContainer)
+                return true;
+
+            // Double-clicking opens bags and books. Some antiques only share their art, identified or not. Other containers that
+            // don't say what they hold still open, such as sacks of holding.
+            return GetKind(clilocs, tileName, true) switch
+            {
+                SingleClickLootKinds.Unidentified => true,
+                SingleClickLootKinds.ClosedContainers => clilocs.Length > 0 && IsAntique(tileName),
+                _ => false
+            };
         }
+
+        private static bool IsAntique(string? tileName) =>
+            Array.Exists(_antiqueNames, name => name.Equals(tileName?.Trim(), StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Whether an item can be picked up at all, as far as the client knows. The server doesn't say whether an item in
