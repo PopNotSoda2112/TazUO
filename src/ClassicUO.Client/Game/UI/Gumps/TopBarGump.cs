@@ -6,7 +6,6 @@ using ClassicUO.Configuration;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.UI.Controls;
 using ClassicUO.Input;
-using ClassicUO.Network;
 using ClassicUO.Utility;
 using ClassicUO.Utility.Logging;
 using Microsoft.Xna.Framework;
@@ -17,6 +16,10 @@ namespace ClassicUO.Game.UI.Gumps
 {
     public class TopBarGump : Gump
     {
+        // The server's own windows are opened by its commands, as if the player had typed them
+        private const string ACHIEVEMENTS_COMMAND = "[achievements me";
+        private const string MARKET_COMMAND = "[market";
+
         private RighClickableButton XmlGumps;
 
         private TopBarGump(World world) : base(world, 0, 0)
@@ -61,7 +64,8 @@ namespace ClassicUO.Game.UI.Gumps
                 new[] { 1, (int) Buttons.Journal },
                 new[] { 0, (int) Buttons.Chat },
                 new[] { 1, (int) Buttons.WorldMap },
-                new[] { 1, (int) Buttons.UOStore },
+                new[] { 1, (int) Buttons.Achievements },
+                new[] { 1, (int) Buttons.Market },
             };
 
             ClilocLoader cliloc = Client.Game.UO.FileManager.Clilocs;
@@ -73,10 +77,9 @@ namespace ClassicUO.Game.UI.Gumps
                 cliloc.GetString(3000129, TazLang.Get("journal")),
                 cliloc.GetString(3000131, TazLang.Get("chat")),
                 StringHelper.CapitalizeAllWords(cliloc.GetString(1015233, TazLang.Get("world_map"))),
-                cliloc.GetString(1158008, TazLang.Get("uostore")),
+                TazLang.Get("topbargump_achievements"),
+                TazLang.Get("topbargump_market"),
             };
-
-            bool hasUOStore = Client.Game.UO.Version >= ClientVersion.CV_706400;
 
             ResizePic background;
 
@@ -98,11 +101,6 @@ namespace ClassicUO.Game.UI.Gumps
 
             for (int i = 0; i < textTable.Length; i++)
             {
-                if (!hasUOStore && i >= (int)Buttons.UOStore)
-                {
-                    break;
-                }
-
                 ushort graphic = (ushort)(textTable[i][0] != 0 ? 0x098D : 0x098B);
 
                 RighClickableButton button = new RighClickableButton(
@@ -483,11 +481,13 @@ namespace ClassicUO.Game.UI.Gumps
 
                     break;
 
-                case Buttons.UOStore:
-                    if (Client.Game.UO.Version >= ClientVersion.CV_706400)
-                    {
-                        AsyncNetClient.Socket.Send_OpenUOStore();
-                    }
+                case Buttons.Achievements:
+                    GameActions.Say(ACHIEVEMENTS_COMMAND);
+
+                    break;
+
+                case Buttons.Market:
+                    GameActions.Say(MARKET_COMMAND);
 
                     break;
 
@@ -509,7 +509,8 @@ namespace ClassicUO.Game.UI.Gumps
             Info,
             Debug,
             NetStats,
-            UOStore,
+            Achievements,
+            Market,
         }
 
         private class RighClickableButton : Button
