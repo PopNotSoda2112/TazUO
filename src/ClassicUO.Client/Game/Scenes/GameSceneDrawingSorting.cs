@@ -814,6 +814,7 @@ namespace ClassicUO.Game.Scenes
                 && allowSelection
                 && obj.Z <= _maxGroundZ
                 && obj.AllowedToDraw
+                && (obj is Land || !_world.MapEditor.EditsGround)
                 && obj.CheckMouseSelection()
             )
             {

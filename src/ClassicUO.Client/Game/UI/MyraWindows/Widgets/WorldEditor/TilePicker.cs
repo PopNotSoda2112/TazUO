@@ -4,10 +4,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using ClassicUO.Assets;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Managers.MapEditing;
-using ClassicUO.Game.UI.MyraWindows.Widgets.ArtTexture;
 using Microsoft.Xna.Framework;
 using Myra.Graphics2D;
 using Myra.Graphics2D.Brushes;
@@ -25,9 +23,8 @@ public sealed class TilePicker : VerticalStackPanel
 
     private static readonly SolidBrush _selectedBorder = new(Color.Gold);
 
-    private readonly TileFavourites _favourites;
-    private readonly IReadOnlyList<TileCategory> _categories = TileCategory.All();
-    private readonly StaticTiles[] _tiles = Client.Game.UO.FileManager.TileData.StaticData;
+    private readonly TileSet _tiles;
+    private readonly TileList _favourites;
     private readonly VerticalStackPanel _grid = new() { Spacing = 1 };
     private readonly MyraInputBox _search;
     private readonly MyraLabel _pageLabel = new(string.Empty, MyraLabel.TextStyle.P);
@@ -42,12 +39,14 @@ public sealed class TilePicker : VerticalStackPanel
     private int _page;
 
     /// <summary>Builds the list</summary>
+    /// <param name="tiles">The tiles to choose from</param>
     /// <param name="favourites">Where favourites and the last used tiles are kept</param>
     /// <param name="selected">The tile chosen at the start, or 0</param>
-    public TilePicker(TileFavourites favourites, ushort selected)
+    public TilePicker(TileSet tiles, TileList favourites, ushort selected)
     {
+        _tiles = tiles;
         _favourites = favourites;
-        _category = _categories[0];
+        _category = tiles.Categories[0];
         _selected = selected;
         Spacing = 4;
 
@@ -130,13 +129,13 @@ public sealed class TilePicker : VerticalStackPanel
     {
         var kinds = new ComboView { MinWidth = 150, VerticalAlignment = VerticalAlignment.Center };
 
-        foreach (TileCategory category in _categories)
+        foreach (TileCategory category in _tiles.Categories)
             kinds.ListView.Widgets.Add(new Label { Text = category.Name });
 
         kinds.ListView.SelectedIndex = 0;
         kinds.ListView.SelectedIndexChanged += (_, _) =>
         {
-            _category = _categories[kinds.ListView.SelectedIndex ?? 0];
+            _category = _tiles.Categories[kinds.ListView.SelectedIndex ?? 0];
             Refill();
         };
 
@@ -169,7 +168,7 @@ public sealed class TilePicker : VerticalStackPanel
 
         if (_source == Source.All)
         {
-            for (int graphic = 1; graphic < Math.Min(_tiles.Length, ushort.MaxValue); graphic++)
+            for (int graphic = 1; graphic < _tiles.Count; graphic++)
                 AddIfWanted((ushort)graphic, search);
         }
         else
@@ -183,8 +182,7 @@ public sealed class TilePicker : VerticalStackPanel
 
     private void AddIfWanted(ushort graphic, string search)
     {
-        if (graphic < _tiles.Length && _category.Includes(_tiles[graphic]) && Matches(graphic, _tiles[graphic].Name, search)
-            && Client.Game.UO.FileManager.Arts.File.GetValidRefEntry(graphic + 0x4000).Length > 0)
+        if (graphic < _tiles.Count && _category.Includes(graphic) && Matches(graphic, _tiles.NameOf(graphic), search) && _tiles.HasPicture(graphic))
             _shown.Add(graphic);
     }
 
@@ -236,16 +234,15 @@ public sealed class TilePicker : VerticalStackPanel
 
     private Panel BuildCell(ushort graphic)
     {
-        var cell = new Panel { Width = CELL, Height = CELL, BorderThickness = new Thickness(1), Tooltip = Describe(graphic) };
+        var cell = new Panel { Width = CELL, Height = CELL, BorderThickness = new Thickness(1), Tooltip = _tiles.Describe(graphic) };
 
         if (graphic == _selected)
             cell.Border = _selectedBorder;
 
-        cell.Widgets.Add(new MyraArtTexture(graphic, maxSize: CELL - 4)
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        });
+        Widget picture = _tiles.Picture(graphic, CELL - 4);
+        picture.HorizontalAlignment = HorizontalAlignment.Center;
+        picture.VerticalAlignment = VerticalAlignment.Center;
+        cell.Widgets.Add(picture);
 
         cell.TouchDown += (_, _) =>
         {
@@ -279,17 +276,6 @@ public sealed class TilePicker : VerticalStackPanel
         _favouriteButton.Text = isFavourite
             ? TazLang.Get("worldeditor_unfavourite", "Remove from favourites")
             : TazLang.Get("worldeditor_favourite", "Add to favourites");
-        _name.Text = _selected == 0 ? TazLang.Get("worldeditor_notile", "No tile chosen") : Describe(_selected);
-    }
-
-    /// <summary>A tile's name and number, for the player</summary>
-    /// <param name="graphic">The tile</param>
-    /// <returns>For example "wooden chair (0x0B57)"</returns>
-    internal static string Describe(ushort graphic)
-    {
-        StaticTiles[] tiles = Client.Game.UO.FileManager.TileData.StaticData;
-        string? name = graphic < tiles.Length ? tiles[graphic].Name : null;
-
-        return $"{(string.IsNullOrWhiteSpace(name) ? TazLang.Get("worldeditor_noname", "no name") : name)} (0x{graphic:X4})";
+        _name.Text = _selected == 0 ? TazLang.Get("worldeditor_notile", "No tile chosen") : _tiles.Describe(_selected);
     }
 }

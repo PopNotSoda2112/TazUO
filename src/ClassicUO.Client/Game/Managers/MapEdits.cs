@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
 using System;
+using System.Collections.Generic;
 using ClassicUO.Assets;
 using ClassicUO.Game.UI.Gumps;
 using ClassicUO.IO;
@@ -10,7 +11,9 @@ namespace ClassicUO.Game.Managers;
 /// <summary>Shows the pieces of the map that our server's world editor changes</summary>
 public static class MapEdits
 {
-    /// <summary>Reads one changed 8x8 block and redraws it</summary>
+    private static readonly HashSet<int> _toRedraw = [];
+
+    /// <summary>Reads one changed 8x8 block, which <see cref="Redraw"/> shows</summary>
     public static void Read(World world, ref StackDataReader p)
     {
         MapLoader maps = Client.Game.UO.FileManager.Maps;
@@ -30,13 +33,34 @@ public static class MapEdits
             return;
 
         MapBlock after = index[block].MapFile.ReadAt<MapBlock>((long)index[block].MapAddress);
-        Redraw(world, block, !SameLand(before, after));
-        UIManager.GetGump<MiniMapGump>()?.RequestUpdateContents();
+        NoteForRedraw(world, block, !SameLand(before, after));
+    }
+
+    /// <summary>
+    /// Shows the blocks that changed since the last time. Called for every frame: a wide brush changes many blocks at once, and
+    /// each also redraws the ones around it.
+    /// </summary>
+    /// <param name="world">The world they are in</param>
+    public static void Redraw(World world)
+    {
+        if (_toRedraw.Count == 0)
+            return;
+
+        if (world.Map != null)
+        {
+            foreach (int block in _toRedraw)
+                ReloadIfShown(world, block);
+
+            UIManager.GetGump<MiniMapGump>()?.RequestUpdateContents();
+        }
+
+        _toRedraw.Clear();
     }
 
     /// <summary>Goes back to the map files' own blocks, for the next server</summary>
     public static void Clear()
     {
+        _toRedraw.Clear();
         MapLoader maps = Client.Game?.UO?.FileManager?.Maps;
         maps?.Overrides.Clear(maps.BlockData);
     }
@@ -67,11 +91,11 @@ public static class MapEdits
     }
 
     // The ground of the blocks around it slopes to meet its edge, so they are redrawn when its land changed
-    private static void Redraw(World world, int block, bool landChanged)
+    private static void NoteForRedraw(World world, int block, bool landChanged)
     {
         if (!landChanged)
         {
-            ReloadIfShown(world, block);
+            _toRedraw.Add(block);
 
             return;
         }
@@ -84,7 +108,7 @@ public static class MapEdits
             for (int y = blockY - 1; y <= blockY + 1; y++)
             {
                 if (x >= 0 && y >= 0 && y < height)
-                    ReloadIfShown(world, x * height + y);
+                    _toRedraw.Add(x * height + y);
             }
         }
     }

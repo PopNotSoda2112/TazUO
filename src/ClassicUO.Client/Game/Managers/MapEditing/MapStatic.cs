@@ -34,5 +34,6 @@ public enum MapEditCommand : byte
     Change = 0,
     Undo = 1,
     Redo = 2,
-    Save = 3
+    Save = 3,
+    ChangeLand = 4
 }

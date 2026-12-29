@@ -1307,6 +1307,7 @@ namespace ClassicUO.Game.Scenes
                 _multi = null;
             }
 
+            MapEdits.Redraw(_world);
             _world.MapEditor.Update();
 
             if (_isMouseLeftDown && !Client.Game.UO.GameCursor.ItemHold.Enabled)
