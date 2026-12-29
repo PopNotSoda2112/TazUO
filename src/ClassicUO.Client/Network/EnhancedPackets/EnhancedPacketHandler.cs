@@ -4,6 +4,7 @@ using ClassicUO.Configuration;
 using ClassicUO.Game;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
+using ClassicUO.Game.Managers;
 using ClassicUO.IO;
 using ClassicUO.Network.PacketHandlers.Helpers;
 using ClassicUO.Utility.Logging;
@@ -26,6 +27,7 @@ public class EnhancedPacketHandler
         Handler.Add(EnhancedPacketType.MobileScale, MobileScale);
         Handler.Add(EnhancedPacketType.CreatureDebuffs, CreatureDebuffs);
         Handler.Add(EnhancedPacketType.TransmogrifyLooks, TransmogrifyLooks);
+        Handler.Add(EnhancedPacketType.MapBlock, MapBlock);
     }
 
     /// <summary>
@@ -107,6 +109,8 @@ public class EnhancedPacketHandler
 
     private static void TransmogrifyLooks(World world, ref StackDataReader p, int version) =>
         world.TransmogrifyLooks.ReadAnswer(ref p);
+
+    private static void MapBlock(World world, ref StackDataReader p, int version) => MapEdits.Read(world, ref p);
 
     private readonly Dictionary<ushort, EnhancedOnPacketBufferReader> _handlers = new();
     public delegate void EnhancedOnPacketBufferReader(World world, ref StackDataReader p, int version);

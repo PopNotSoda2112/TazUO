@@ -532,8 +532,6 @@ namespace ClassicUO.Game
                 return;
             }
 
-            int mapId = world.Map.Index;
-
             //throttle chunk rebuilds across frames: streaming a new area can schedule
             //hundreds of chunks, and rebuilding them all in one frame causes a spike.
             //Reload a time-bounded batch each frame, carry the rest over to the next.
@@ -560,56 +558,62 @@ namespace ClassicUO.Game
 
                 _pendingChunkReloads.Remove(block);
 
-                Chunk mapChunk = world.Map.GetChunk(block);
-
-                if (mapChunk == null)
-                {
-                    continue;
-                }
-
-                var gameObjects = new List<GameObject>();
-
-                for (int x = 0; x < 8; x++)
-                {
-                    for (int y = 0; y < 8; y++)
-                    {
-                        GameObject gameObject = mapChunk.GetHeadObject(x, y);
-
-                        while (gameObject != null)
-                        {
-                            GameObject currentGameObject = gameObject;
-                            gameObject = gameObject.TNext;
-
-                            if (!(currentGameObject is Land) && !(currentGameObject is Static))
-                            {
-                                gameObjects.Add(currentGameObject);
-                                currentGameObject.RemoveFromTile();
-                            }
-                        }
-                    }
-                }
-
-                mapChunk.ClearForReload();
-                mapChunk.Load(mapId, true);
-
-                foreach (GameObject obj in gameObjects)
-                {
-                    mapChunk.AddGameObject(obj, obj.X % 8, obj.Y % 8);
-                }
-
-                foreach (GameObject headObj in mapChunk.Tiles)
-                {
-                    GameObject next = headObj.TNext;
-                    while (next != null)
-                    {
-                        next.AlphaHue = byte.MaxValue;
-                        next = next.TNext;
-                    }
-                    headObj.AlphaHue = byte.MaxValue;
-                }
+                ReloadChunk(world, block);
             }
 
             UIManager.GetGump<MiniMapGump>()?.RequestUpdateContents();
+        }
+
+        /// <summary>Builds a loaded chunk's land and statics again, keeping what else stands on it</summary>
+        internal static void ReloadChunk(World world, int block)
+        {
+            Chunk mapChunk = world.Map.GetChunk(block);
+
+            if (mapChunk == null)
+            {
+                return;
+            }
+
+            var gameObjects = new List<GameObject>();
+
+            for (int x = 0; x < 8; x++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    GameObject gameObject = mapChunk.GetHeadObject(x, y);
+
+                    while (gameObject != null)
+                    {
+                        GameObject currentGameObject = gameObject;
+                        gameObject = gameObject.TNext;
+
+                        if (!(currentGameObject is Land) && !(currentGameObject is Static))
+                        {
+                            gameObjects.Add(currentGameObject);
+                            currentGameObject.RemoveFromTile();
+                        }
+                    }
+                }
+            }
+
+            mapChunk.ClearForReload();
+            mapChunk.Load(world.Map.Index, true);
+
+            foreach (GameObject obj in gameObjects)
+            {
+                mapChunk.AddGameObject(obj, obj.X % 8, obj.Y % 8);
+            }
+
+            foreach (GameObject headObj in mapChunk.Tiles)
+            {
+                GameObject next = headObj.TNext;
+                while (next != null)
+                {
+                    next.AlphaHue = byte.MaxValue;
+                    next = next.TNext;
+                }
+                headObj.AlphaHue = byte.MaxValue;
+            }
         }
 
         private static ushort GetBlockCrc(World world, uint block)

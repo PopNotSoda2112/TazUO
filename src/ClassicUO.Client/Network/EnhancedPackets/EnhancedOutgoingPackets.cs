@@ -113,6 +113,17 @@ internal static class EnhancedOutgoingPackets
         writer.Dispose();
     }
 
+    /// <summary>Asks our server for the pieces of the map its world editor changed. Only the development server answers.</summary>
+    public static void Send_MapEditsRequest(this AsyncNetClient socket)
+    {
+        const ushort MAP_EDITS_REQUEST = 0xFE05;
+
+        StackDataWriter writer = StartExtendedCommand(MAP_EDITS_REQUEST, 0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
     private static StackDataWriter StartExtendedCommand(ushort subcommand, int contentLength)
     {
         const byte EXTENDED_COMMAND = 0xBF;

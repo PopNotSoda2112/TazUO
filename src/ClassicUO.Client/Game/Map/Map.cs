@@ -27,8 +27,10 @@ namespace ClassicUO.Game.Map
         private static readonly bool[] _blockAccessList = new bool[0x1000];
         private readonly LinkedList<int> _usedIndices = new LinkedList<int>();
         private readonly World _world;
-        private static readonly HashSet<int> _pendingBlocks = new();
-        private static readonly ConcurrentQueue<(int block, Chunk chunk)> _loadedChunksQueue = new();
+
+        // Each map's own, so that a block still loading when the map changes can't turn up in the next one
+        private readonly HashSet<int> _pendingBlocks = new();
+        private readonly ConcurrentQueue<(int block, Chunk chunk)> _loadedChunksQueue = new();
         internal static readonly object MapFileIOLock = new object();
 
         // Block cache for stream-based map files (UltimaLive). Reading a MapBlock from
@@ -43,6 +45,7 @@ namespace ClassicUO.Game.Map
         private static readonly Dictionary<string, string> _mapPngCache = new Dictionary<string, string>();
         private static int _mapPngGenerating = 0;
         private static string _mapsCachePath;
+        private const string EDITED_MAP_SUFFIX = "_edited.png";
 
 
         public Map(World world, int index)
@@ -161,6 +164,26 @@ namespace ClassicUO.Game.Map
                 }
                 // If a chunk already exists and is valid, discard the loaded chunk
                 // (this can happen if sync loading occurred while async was in progress)
+            }
+        }
+
+        /// <summary>
+        /// Settles a block that is being loaded in the background, so that none turns up later with data read before a
+        /// change to the map
+        /// </summary>
+        internal void FinishLoading(int block)
+        {
+            bool pending;
+
+            lock (_pendingBlocks)
+                pending = _pendingBlocks.Contains(block);
+
+            ProcessLoadedChunks();
+
+            if (pending && GetChunk(block) is null or { IsDestroyed: true })
+            {
+                int height = Client.Game.UO.FileManager.Maps.MapBlocksSize[Index, 1];
+                GetChunk2(block / height, block % height);
             }
         }
 
@@ -494,9 +517,16 @@ namespace ClassicUO.Game.Map
             if (!Directory.Exists(_mapsCachePath))
                 return null;
 
-            string[] files = Directory.GetFiles(_mapsCachePath, $"map{mapIndex}_*.png");
+            // A picture with the world editor's changes is only good while they are shown
+            bool edited = Client.Game?.UO?.FileManager?.Maps?.Overrides.Any(mapIndex) == true;
 
-            return files.Length > 0 ? files[0] : null;
+            foreach (string file in Directory.GetFiles(_mapsCachePath, $"map{mapIndex}_*.png"))
+            {
+                if (edited || !file.EndsWith(EDITED_MAP_SUFFIX, StringComparison.Ordinal))
+                    return file;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -526,7 +556,18 @@ namespace ClassicUO.Game.Map
                     FileReader mapFile = Client.Game.UO.FileManager.Maps.GetMapFile(mapIndex);
                     FileReader staticFile = Client.Game.UO.FileManager.Maps.GetStaticFile(mapIndex);
 
-                    if (!_mapPngCache.TryGetValue(mapFile.FilePath, out string fileMapPath))
+                    MapBlockOverrides overrides = Client.Game.UO.FileManager.Maps.Overrides;
+                    int changes = overrides.Changes;
+                    string editedMapPath = Path.Combine(_mapsCachePath, $"map{mapIndex}{EDITED_MAP_SUFFIX}");
+                    string fileMapPath;
+
+                    if (overrides.Any(mapIndex))
+                    {
+                        // The files don't have the world editor's changes yet, so their picture can't be kept for later
+                        fileMapPath = editedMapPath;
+                        File.Delete(fileMapPath);
+                    }
+                    else if (!_mapPngCache.TryGetValue(mapFile.FilePath, out fileMapPath))
                     {
                         using var mapReader = new BinaryReader(File.Open(mapFile.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
                         using var staticsReader = new BinaryReader(File.Open(staticFile.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
@@ -608,11 +649,11 @@ namespace ClassicUO.Game.Map
 
                                     if (fileMap == null)
                                     {
-                                        fileMap = new UOFile(indexMap.MapFile.FilePath);
+                                        fileMap = new UOFile(mapFile.FilePath);
                                     }
 
-                                    fileMap.Seek((long)indexMap.MapAddress, System.IO.SeekOrigin.Begin);
-                                    MapCellsArray cells = fileMap.Read<MapBlock>().Cells;
+                                    FileReader blockFile = indexMap.MapFile is MemoryFileReader ? indexMap.MapFile : fileMap;
+                                    MapCellsArray cells = blockFile.ReadAt<MapBlock>((long)indexMap.MapAddress).Cells;
 
                                     mapY = by << 3;
 
@@ -632,19 +673,19 @@ namespace ClassicUO.Game.Map
 
                                     if (fileStatics == null)
                                     {
-                                        fileStatics = new UOFile(indexMap.StaticFile.FilePath);
+                                        fileStatics = new UOFile(staticFile.FilePath);
                                     }
 
-                                    if (fileStatics.Length == 0) //Fix for empty statics file
-                                        continue;
+                                    FileReader blockStatics = indexMap.StaticFile is MemoryFileReader ? indexMap.StaticFile : fileStatics;
 
-                                    fileStatics.Seek((long)indexMap.StaticAddress, System.IO.SeekOrigin.Begin);
+                                    if (blockStatics.Length == 0) //Fix for empty statics file
+                                        continue;
 
                                     if (staticBlocks.Length < indexMap.StaticCount)
                                         staticBlocks = new StaticsBlock[indexMap.StaticCount];
 
                                     Span<StaticsBlock> staticsBlocksSpan = staticBlocks.AsSpan(0, (int)indexMap.StaticCount);
-                                    fileStatics.Read(MemoryMarshal.AsBytes(staticsBlocksSpan));
+                                    blockStatics.ReadAt((long)indexMap.StaticAddress, MemoryMarshal.AsBytes(staticsBlocksSpan));
 
                                     foreach (ref StaticsBlock sb in staticsBlocksSpan)
                                     {
@@ -727,6 +768,10 @@ namespace ClassicUO.Game.Map
                                 ChunkFilter = PngChunkFilter.ExcludeAll,
                                 TransparentColorMode = PngTransparentColorMode.Clear,
                             };
+
+                            // Some of the world editor's changes may have arrived while this was drawn
+                            if (overrides.Changes != changes)
+                                fileMapPath = editedMapPath;
 
                             Directory.CreateDirectory(_mapsCachePath);
                             using FileStream stream2 = File.Create(fileMapPath);
