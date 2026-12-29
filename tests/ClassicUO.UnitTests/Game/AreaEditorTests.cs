@@ -500,6 +500,8 @@ public class AreaEditorTests : IAreaMap
 
     List<MapStatic> IAreaMap.ReadObjects(Rectangle area) => _objects.FindAll(item => area.Contains(item.X, item.Y));
 
+    bool IAreaMap.IsWater(ushort graphic) => graphic == WATER;
+
     bool IAreaMap.IsBlocked(ushort graphic) => graphic == WATER;
 
     void IAreaMap.Send(List<MapStaticChange> objects, List<MapLandChange> ground)

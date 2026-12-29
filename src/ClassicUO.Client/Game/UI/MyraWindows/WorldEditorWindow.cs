@@ -21,7 +21,7 @@ namespace ClassicUO.Game.UI.MyraWindows;
 /// </summary>
 public sealed class WorldEditorWindow : MyraControl
 {
-    private const int WIDTH = 470;
+    private const int WIDTH = 550;
     private const int HINT_HEIGHT = 40;
 
     private readonly MapEditor _editor;
@@ -168,6 +168,7 @@ public sealed class WorldEditorWindow : MyraControl
         AddTool(_areaTools, MapEditorTool.Swap, TazLang.Get("worldeditor_replace", "Replace"));
         AddTool(_areaTools, MapEditorTool.Scatter, TazLang.Get("worldeditor_tool_scatter", "Scatter"));
         AddTool(_areaTools, MapEditorTool.Templates, TazLang.Get("worldeditor_tool_templates", "Templates"));
+        AddTool(_areaTools, MapEditorTool.HeightMap, TazLang.Get("worldeditor_tool_heightmap"));
 
         // Room for two lines, so that nothing below moves when the tool changes
         _hint.Height = HINT_HEIGHT;
@@ -333,6 +334,7 @@ public sealed class WorldEditorWindow : MyraControl
         MapEditorTool.Swap => TazLang.Get("worldeditor_hint_swap", "Drag a box, choose both tiles, and press the button. Alt+click takes over a tile."),
         MapEditorTool.Scatter => TazLang.Get("worldeditor_hint_scatter", "Drag a box, choose some tiles, and press the button. Alt+click takes over a tile."),
         MapEditorTool.Templates => TazLang.Get("worldeditor_hint_templates", "Drag a box and give it a name to keep it, or use one you kept."),
+        MapEditorTool.HeightMap => TazLang.Get("worldeditor_hint_heightmap"),
         _ => string.Empty
     };
 

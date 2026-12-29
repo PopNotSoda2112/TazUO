@@ -135,6 +135,13 @@ public sealed partial class MapEditor : IAreaMap
         return graphic <= 2 || graphic >= tiles.Length || tiles[graphic].IsImpassable || tiles[graphic].IsWet;
     }
 
+    bool IAreaMap.IsWater(ushort graphic)
+    {
+        StaticTiles[] tiles = Client.Game.UO.FileManager.TileData.StaticData;
+
+        return graphic < tiles.Length && tiles[graphic].IsWet;
+    }
+
     List<MapStatic> IAreaMap.ReadObjects(Rectangle area)
     {
         var found = new List<MapStatic>();
@@ -202,6 +209,7 @@ public sealed partial class MapEditor : IAreaMap
         AreaProblem.OutsideMap => TazLang.Get("worldeditor_problem_outside", "Part of it would be outside the map."),
         AreaProblem.TooHighOrLow => TazLang.Get("worldeditor_problem_height", "Part of it would be too high or too low for the map."),
         AreaProblem.OutOfView => TazLang.Get("worldeditor_problem_outofview", "That would be outside the heights that are shown."),
+        AreaProblem.NoPicture => TazLang.Get("worldeditor_problem_nopicture"),
         _ => string.Empty
     };
 

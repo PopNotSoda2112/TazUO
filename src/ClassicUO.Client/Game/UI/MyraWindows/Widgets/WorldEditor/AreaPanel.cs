@@ -27,6 +27,7 @@ public sealed class AreaPanel : VerticalStackPanel
     private readonly Dictionary<MapEditorTool, VerticalStackPanel> _tools = [];
     private readonly Widget _fillObject;
     private readonly Widget _swapColour;
+    private readonly HeightMapPanel _heightMap;
     private readonly TileSlot _from;
     private readonly TileSlot _to;
     private readonly List<TileSlot> _scattered = [];
@@ -60,6 +61,7 @@ public sealed class AreaPanel : VerticalStackPanel
         _to = new TileSlot(() => Set(() => _choosesFrom = false));
         _fillObject = BuildFillObject();
         _swapColour = BuildSwapColour();
+        _heightMap = new HeightMapPanel(editor);
 
         Widgets.Add(_chosen);
         Widgets.Add(BuildHeightLimit());
@@ -69,6 +71,7 @@ public sealed class AreaPanel : VerticalStackPanel
         AddTool(MapEditorTool.Swap, BuildSwap());
         AddTool(MapEditorTool.Scatter, BuildScatter());
         AddTool(MapEditorTool.Templates, [TakeOptions(), new TemplatePanel(editor)]);
+        AddTool(MapEditorTool.HeightMap, [_heightMap]);
 
         Widgets.Add(_groundPicker);
         Widgets.Add(_objectPicker);
@@ -76,7 +79,11 @@ public sealed class AreaPanel : VerticalStackPanel
     }
 
     /// <summary>Lets go of the editor. The window calls this when it closes.</summary>
-    public void Detach() => _editor.AreaTilePicked -= ChooseTile;
+    public void Detach()
+    {
+        _editor.AreaTilePicked -= ChooseTile;
+        _heightMap.Detach();
+    }
 
     /// <summary>Shows how the editor is set now</summary>
     public void Refresh()
@@ -98,6 +105,9 @@ public sealed class AreaPanel : VerticalStackPanel
         _groundPicker.Select(_settings.Fill.Ground, true);
         _objectPicker.Select(fills ? _settings.Fill.Graphic : swaps ? _choosesFrom ? swap.FromObject : swap.ToObject : _lastScattered);
         _tilePicker.Select(fills ? _settings.Fill.Tile : _choosesFrom ? swap.FromGround : swap.ToGround);
+
+        if (tool == MapEditorTool.HeightMap)
+            _heightMap.Refresh();
 
         TileCatalogue swapped = swap.Ground ? _grounds : _objects;
         _from.Show(swapped, swap.Ground ? swap.FromGround : swap.FromObject, _choosesFrom);

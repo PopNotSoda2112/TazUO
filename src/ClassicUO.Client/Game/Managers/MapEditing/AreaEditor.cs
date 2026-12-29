@@ -17,7 +17,8 @@ public enum AreaProblem
     TooHighOrLow,
 
     /// <summary>Everything it puts there would be hidden</summary>
-    OutOfView
+    OutOfView,
+    NoPicture
 }
 
 /// <summary>What the area tools need from the map as it is shown</summary>
@@ -38,6 +39,11 @@ public interface IAreaMap
     /// <returns>Whether nothing should be scattered there</returns>
     bool IsBlocked(ushort graphic);
 
+    /// <summary>Whether an object is water, which keeps its level when the ground changes</summary>
+    /// <param name="graphic">The object's tile</param>
+    /// <returns>Whether to leave it where it is</returns>
+    bool IsWater(ushort graphic);
+
     /// <summary>Asks the server for changes, all or none and as one step to undo</summary>
     /// <param name="objects">Changes to objects</param>
     /// <param name="ground">Changes to the ground</param>
@@ -50,7 +56,7 @@ public interface IAreaMap
 /// </summary>
 /// <param name="map">The map</param>
 /// <param name="random">For scattering, and between ground tiles that look alike</param>
-public sealed class AreaEditor(IAreaMap map, Random random)
+public sealed partial class AreaEditor(IAreaMap map, Random random)
 {
     /// <summary>The most tiles an area can be wide or high</summary>
     public const int MAX_SIZE = 256;
@@ -505,16 +511,18 @@ public sealed class AreaEditor(IAreaMap map, Random random)
     private int BaseAt(Point tile) => Settings.Take.View is { IsOn: true } view ? view.FloorZ : AverageZ(tile);
 
     // The middle of a tile, as the game has it for whoever stands there
-    private int AverageZ(Point tile)
+    private int AverageZ(Point tile) => AverageZ(tile, map.ReadLand);
+
+    private static int AverageZ(Point tile, Func<Point, LandCell?> read)
     {
-        if (map.ReadLand(tile) is not { } cell)
+        if (read(tile) is not { } cell)
             return 0;
 
         int top = cell.Z, right = Z(1, 0), left = Z(0, 1), bottom = Z(1, 1);
 
         return (Math.Abs(top - bottom) > Math.Abs(left - right) ? left + right : top + bottom) >> 1;
 
-        int Z(int x, int y) => map.ReadLand(new Point(tile.X + x, tile.Y + y))?.Z ?? top;
+        int Z(int x, int y) => read(new Point(tile.X + x, tile.Y + y))?.Z ?? top;
     }
 
     // Row by row, as a template keeps its ground
