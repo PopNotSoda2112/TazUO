@@ -143,7 +143,7 @@ internal static class EnhancedOutgoingPackets
         int length = FIXED_LENGTH;
 
         foreach (MapStaticChange change in changes)
-            length += 1 + (change.From.HasValue ? MapStatic.PACKET_LENGTH : 0) + (change.To.HasValue ? MapStatic.PACKET_LENGTH : 0);
+            length += change.PacketLength;
 
         StackDataWriter writer = StartExtendedCommand(MAP_EDIT, length);
         writer.WriteUInt8((byte)MapEditCommand.Change);
@@ -152,11 +152,7 @@ internal static class EnhancedOutgoingPackets
         writer.WriteUInt16BE((ushort)changes.Count);
 
         foreach (MapStaticChange change in changes)
-        {
-            writer.WriteUInt8((byte)((change.From.HasValue ? 1 : 0) | (change.To.HasValue ? 2 : 0)));
-            change.From?.Write(ref writer);
-            change.To?.Write(ref writer);
-        }
+            change.Write(ref writer);
 
         socket.Send(writer.BufferWritten);
         writer.Dispose();
@@ -180,6 +176,50 @@ internal static class EnhancedOutgoingPackets
         writer.WriteUInt16BE((ushort)changes.Length);
 
         foreach (MapLandChange change in changes)
+            change.Write(ref writer);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    /// <summary>
+    /// Asks our server's world editor to change objects and ground together, in as many parts as it takes. It makes every change
+    /// of all the parts or none, once it has the last.
+    /// </summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="map">The map's number</param>
+    /// <param name="group">The same number for every part, and another than the last area had</param>
+    /// <param name="isLast">Whether this is the last part</param>
+    /// <param name="objects">Changes to objects, with the ground at most 2048</param>
+    /// <param name="ground">Changes to the ground</param>
+    public static void Send_MapAreaEdit(
+        this AsyncNetClient socket,
+        byte map,
+        int group,
+        bool isLast,
+        ReadOnlySpan<MapStaticChange> objects,
+        ReadOnlySpan<MapLandChange> ground
+    )
+    {
+        const int FIXED_LENGTH = 1 + 1 + 4 + 1 + 2 + 2;
+
+        int length = FIXED_LENGTH + ground.Length * MapLandChange.PACKET_LENGTH;
+
+        foreach (MapStaticChange change in objects)
+            length += change.PacketLength;
+
+        StackDataWriter writer = StartExtendedCommand(MAP_EDIT, length);
+        writer.WriteUInt8((byte)MapEditCommand.ChangeArea);
+        writer.WriteUInt8(map);
+        writer.WriteInt32BE(group);
+        writer.WriteBool(isLast);
+        writer.WriteUInt16BE((ushort)objects.Length);
+        writer.WriteUInt16BE((ushort)ground.Length);
+
+        foreach (MapStaticChange change in objects)
+            change.Write(ref writer);
+
+        foreach (MapLandChange change in ground)
             change.Write(ref writer);
 
         socket.Send(writer.BufferWritten);

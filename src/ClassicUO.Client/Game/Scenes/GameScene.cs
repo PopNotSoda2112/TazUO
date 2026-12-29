@@ -856,7 +856,9 @@ namespace ClassicUO.Game.Scenes
                 && (
                     _selectionDirty
                     || SelectedObject.TranslatedMousePositionByViewport != _lastSelectionMousePosition
+                    || _world.MapEditor.EditsGround != _selectedOnlyGround
                 );
+            _selectedOnlyGround = _world.MapEditor.EditsGround;
             _selectionDirty = false;
 
             if (_runWorldSelection)
