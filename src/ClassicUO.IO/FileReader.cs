@@ -15,8 +15,8 @@ namespace ClassicUO.IO
             _stream = stream;
         }
 
-        public string FilePath => _stream.Name;
-        public long Length => _stream.Length;
+        public virtual string FilePath => _stream.Name;
+        public virtual long Length => _stream.Length;
         public long Position => _position;
 
         public abstract BinaryReader Reader { get; }

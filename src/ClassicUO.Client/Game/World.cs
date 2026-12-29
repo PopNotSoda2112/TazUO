@@ -1113,6 +1113,7 @@ namespace ClassicUO.Game
             Player = null;
             Map?.Destroy();
             Map = null;
+            MapEdits.Clear();
             Light.Overall = Light.RealOverall = 0;
             Light.Personal = Light.RealPersonal = 0;
             ClientLockedFeatures.SetFlags(0);

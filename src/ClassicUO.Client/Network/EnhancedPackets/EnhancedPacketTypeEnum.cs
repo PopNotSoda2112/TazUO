@@ -12,5 +12,8 @@ public enum EnhancedPacketType : ushort
     CreatureDebuffs = 0x4645,
 
     /// <summary>Also our own: which items would add to the player's transmogrify wardrobe</summary>
-    TransmogrifyLooks = 0x4646
+    TransmogrifyLooks = 0x4646,
+
+    /// <summary>Also our own: a piece of the map that the server's world editor changed</summary>
+    MapBlock = 0x4647
 }

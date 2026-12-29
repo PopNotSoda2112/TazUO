@@ -32,6 +32,8 @@ namespace ClassicUO.Assets
 
         public IndexMap[][] BlockData { get; private set; }
 
+        public MapBlockOverrides Overrides { get; } = new();
+
         public int[,] MapBlocksSize { get; private set; }
 
         // ReSharper disable RedundantExplicitArraySize
@@ -489,6 +491,8 @@ namespace ClassicUO.Assets
                 data.MapFile = file;
                 data.StaticFile = staticfile;
             }
+
+            Overrides.OnIndexLoaded(BlockData[i], i);
 
             if (isuop)
             {
