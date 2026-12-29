@@ -3,13 +3,14 @@ using System;
 using System.Collections.Generic;
 using ClassicUO.Assets;
 using ClassicUO.Configuration;
+using ClassicUO.Game.Managers.MapEditing;
 using ClassicUO.Game.UI.MyraWindows.Widgets.ArtTexture;
 using Myra.Graphics2D.UI;
 
 namespace ClassicUO.Game.UI.MyraWindows.Widgets.WorldEditor;
 
 /// <summary>What a <see cref="TilePicker"/> offers: the tiles for objects, or those for the ground</summary>
-public abstract class TileSet
+public abstract class TileCatalogue
 {
     /// <summary>The kinds the list can be narrowed to, the first of which holds every tile</summary>
     public abstract IReadOnlyList<TileCategory> Categories { get; }
@@ -42,10 +43,17 @@ public abstract class TileSet
 
         return $"{(string.IsNullOrWhiteSpace(name) ? TazLang.Get("worldeditor_noname", "no name") : name)} (0x{graphic:X4})";
     }
+
+    /// <summary>What a tool puts down, for the player</summary>
+    /// <param name="choice">A tile or a set</param>
+    /// <returns>The tile's name and number, or the set's name and size</returns>
+    public string Describe(TileChoice choice) => choice.Set is { } set
+        ? TazLang.GetEx("worldeditor_set_describe", "Set \"{0}\", {1} tiles mixed", [set.Name, set.Tiles.Count.ToString()])
+        : Describe(choice.Graphic);
 }
 
 /// <summary>The tiles for objects</summary>
-public sealed class ObjectTiles : TileSet
+public sealed class ObjectTiles : TileCatalogue
 {
     private const int ART_OFFSET = 0x4000;
 
@@ -82,7 +90,7 @@ public sealed class ObjectTiles : TileSet
 }
 
 /// <summary>The tiles for the ground</summary>
-public sealed class GroundTiles : TileSet
+public sealed class GroundTiles : TileCatalogue
 {
     private readonly LandTiles[] _tiles = Client.Game.UO.FileManager.TileData.LandData;
 

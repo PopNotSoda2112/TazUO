@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using ClassicUO.Assets;
 using ClassicUO.Game.GameObjects;
@@ -86,9 +87,13 @@ public sealed partial class MapEditor
     private const int WHEEL_GROUP_MS = 1000;
     private const int MAX_CHANGES = 2048;
 
+    private const string FAVOURITES_FILE = "worldeditor.json";
+
     private readonly World _world;
+    private readonly Random _random = new();
     private readonly HashSet<Point> _strokeTiles = [];
 
+    private TileFavourites _favourites;
     private Static _ghost;
     private MapStatic? _ghostShows;
     private MapStatic? _carried;
@@ -116,8 +121,8 @@ public sealed partial class MapEditor
     public MapEditor(World world)
     {
         _world = world;
-        Ground = new GroundEditor(tile => ReadLand(tile.X, tile.Y), SendLand, new Random());
-        Area = new AreaEditor(this, new Random());
+        Ground = new GroundEditor(tile => ReadLand(tile.X, tile.Y), SendLand, _random);
+        Area = new AreaEditor(this, _random);
         _areaPreview = new AreaPreview(world);
         Area.Settings.Take.View = View;
         View.Changed += () => Changed?.Invoke();
@@ -144,7 +149,13 @@ public sealed partial class MapEditor
     /// <summary>The same, or null while everything is shown as the game always does</summary>
     public HeightView ActiveView => IsOpen && View.IsOn ? View : null;
 
-    /// <summary>The tile to place</summary>
+    /// <summary>The favourites, the last used tiles and the sets. Read from disk when first asked for.</summary>
+    public TileFavourites Favourites => _favourites ??= new TileFavourites(Path.Combine(CUOEnviroment.ExecutablePath, "Data", FAVOURITES_FILE));
+
+    /// <summary>The tile or the set to place</summary>
+    public TileChoice Tile { get; private set; }
+
+    /// <summary>The next tile to place: that one, or one of the set</summary>
     public ushort Graphic { get; private set; }
 
     /// <summary>The colour to place it in, or to give with <see cref="MapEditorTool.Colour"/></summary>
@@ -315,19 +326,20 @@ public sealed partial class MapEditor
         SetTool(MapEditorTool.Ground);
     }
 
-    /// <summary>Chooses the one tile of ground to paint, and the tool for it</summary>
-    /// <param name="graphic">Its number</param>
-    public void SetGroundTile(ushort graphic)
+    /// <summary>Chooses the tile of ground to paint, or a set of them, and the tool for it</summary>
+    /// <param name="tile">The tile or the set</param>
+    public void SetGroundTile(TileChoice tile)
     {
-        Ground.Tile = graphic;
+        Ground.Tile = tile;
         SetTool(MapEditorTool.GroundTile);
     }
 
-    /// <summary>Chooses the tile to place</summary>
-    /// <param name="graphic">Its number</param>
-    public void SetGraphic(ushort graphic)
+    /// <summary>Chooses the tile to place, or a set of them</summary>
+    /// <param name="tile">The tile or the set</param>
+    public void SetTile(TileChoice tile)
     {
-        Graphic = graphic;
+        Tile = tile;
+        PickNext();
 
         if (Tool is not (MapEditorTool.Place or MapEditorTool.Replace))
             SetTool(MapEditorTool.Place);
@@ -591,6 +603,10 @@ public sealed partial class MapEditor
             SetTool(Tool);
         }
 
+        // The set may have lost it
+        if (Tile.Set != null && !Tile.Contains(Graphic))
+            PickNext();
+
         UpdateArea();
 
         _brushAt = Layer != MapEditorLayer.Ground || !EditsGround || Tool == MapEditorTool.Pick ? null
@@ -633,8 +649,11 @@ public sealed partial class MapEditor
         {
             var point = new Point(from.X + (to.X - from.X) * i / steps, from.Y + (to.Y - from.Y) * i / steps);
 
-            if (StrokePlace(point) is { } place && _strokeTiles.Add(new Point(place.X, place.Y)))
-                changes.Add(new MapStaticChange(null, place));
+            if (StrokePlace(point) is not { } place || !_strokeTiles.Add(new Point(place.X, place.Y)))
+                continue;
+
+            changes.Add(new MapStaticChange(null, place));
+            PickNext();
         }
 
         if (changes.Count > 0)
@@ -665,6 +684,7 @@ public sealed partial class MapEditor
         {
             case MapEditorTool.Replace when Graphic != 0:
                 SendIfDifferent(old, old with { Graphic = Graphic, Hue = Hue });
+                PickNext();
 
                 break;
 
@@ -700,9 +720,11 @@ public sealed partial class MapEditor
             return;
 
         Hue = item.Hue;
-        Graphic = item.Graphic;
+        Tile = Graphic = item.Graphic;
         SetTool(MapEditorTool.Place);
     }
+
+    private void PickNext() => Graphic = Tile.Pick(_random);
 
     private void PickUpOrPutDown()
     {
@@ -833,7 +855,10 @@ public sealed partial class MapEditor
             return null;
 
         if (IsStroking && _strokeActs)
-            return StrokePlace(MouseInView());
+        {
+            // The next one of a set would show on top of the one just placed
+            return StrokePlace(MouseInView()) is { } next && (Tile.Set == null || !_strokeTiles.Contains(new Point(next.X, next.Y))) ? next : null;
+        }
 
         if (HeightMode == PlaceHeight.Fixed)
         {

@@ -64,6 +64,64 @@ public class MapEditorTests
     }
 
     [Fact]
+    public void Sets_AreKept_WithTheirNames()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+
+        try
+        {
+            var first = new TileFavourites(path);
+            TileList tiles = first.Objects;
+            TileSet set = tiles.AddSet("grün & Dan's <mix>/2")!;
+            tiles.AddSet("GRÜN & dan's <mix>/2").Should().BeNull("only the capitals differ");
+            tiles.ToggleInSet(set, 7);
+            tiles.ToggleInSet(set, 8);
+            tiles.ToggleInSet(set, 7);
+            TileSet other = tiles.AddSet("other")!;
+            tiles.RenameSet(other, set.Name).Should().BeFalse();
+            tiles.RenameSet(other, "Other").Should().BeTrue();
+
+            TileFavourites again = new(path);
+            again.Ground.Sets.Should().BeEmpty();
+            again.Objects.Sets.Should().HaveCount(2);
+            again.Objects.Sets[0].Name.Should().Be(set.Name);
+            again.Objects.Sets[0].Tiles.Should().Equal(8);
+            again.Objects.Sets[1].Name.Should().Be("Other");
+
+            // Another client adds one tile and one set, and deletes the second
+            again.Objects.ToggleInSet(again.Objects.Sets[0], 9);
+            again.Objects.RemoveSet(again.Objects.Sets[1]);
+            again.Objects.AddSet("third");
+            first.Reload();
+            tiles.Sets.Should().HaveCount(2);
+            tiles.Sets[0].Should().BeSameAs(set, "a tool may hold it");
+            set.Tiles.Should().Equal(8, 9);
+            tiles.HasSet(other).Should().BeFalse();
+
+            var choice = new TileChoice(0, set);
+            tiles.RemoveSet(set);
+            choice.IsEmpty.Should().BeTrue("a tool that still holds a deleted set must not go on using it");
+            new TileFavourites(path).Objects.Sets.Should().ContainSingle();
+        }
+        finally
+        {
+            foreach (string file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileName(path) + "*"))
+                File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData("Forest floor 2", true)]
+    [InlineData("été", true)]
+    [InlineData("", false)]
+    [InlineData("say \"grass\"", false)]
+    [InlineData("a\\b", false)]
+    [InlineData("tab\there", false)]
+    [InlineData("tree 🌲", false)]
+    [InlineData("a name that is longer than thirty", false)]
+    public void IsValidName_KeepsToWhatTheFileCanHold(string name, bool valid) => TileSet.IsValidName(name).Should().Be(valid);
+
+    [Fact]
     public void Favourites_AreKept_AndTheLastUsedComeFirst()
     {
         string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());

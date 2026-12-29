@@ -53,8 +53,8 @@ public sealed class GroundEditor
     /// <summary>Whether painting ground also makes the border around it</summary>
     public bool Blends { get; set; } = true;
 
-    /// <summary>The tile for <see cref="MapEditorTool.GroundTile"/>, or 0 for none</summary>
-    public ushort Tile { get; set; }
+    /// <summary>The tile or the set for <see cref="MapEditorTool.GroundTile"/></summary>
+    public TileChoice Tile { get; set; }
 
     /// <summary>How much one drag raises or lowers the ground</summary>
     public int Amount { get; set; } = 5;
@@ -160,9 +160,13 @@ public sealed class GroundEditor
 
                 break;
 
-            case MapEditorTool.GroundTile when Tile != 0:
+            case MapEditorTool.GroundTile when !Tile.IsEmpty:
                 foreach (Point tile in Covered(at))
-                    Change(tile, Tile, null);
+                {
+                    // Once in a drag, or a set would go on changing under the brush
+                    if (Read(tile) is { } cell && _before.TryAdd(tile, cell))
+                        Change(tile, Tile.Pick(_random), null);
+                }
 
                 break;
 

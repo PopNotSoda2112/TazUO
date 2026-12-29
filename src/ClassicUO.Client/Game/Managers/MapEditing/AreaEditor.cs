@@ -289,17 +289,17 @@ public sealed class AreaEditor(IAreaMap map, Random random)
 
                 break;
 
-            case AreaFill.GroundTile when fill.Tile != 0:
+            case AreaFill.GroundTile when !fill.Tile.IsEmpty:
                 foreach (Point tile in Tiles(area))
-                    ChangeGround(tile, fill.Tile, ground);
+                    ChangeGround(tile, fill.Tile.Pick(random), ground);
 
                 break;
 
-            case AreaFill.Object when fill.Graphic != 0:
+            case AreaFill.Object when !fill.Graphic.IsEmpty:
                 foreach (Point tile in Tiles(area))
                 {
                     if (map.ReadLand(tile) != null)
-                        objects.Add(Placed(tile, fill.Z ?? AverageZ(tile), fill.Graphic, fill.Hue));
+                        objects.Add(Placed(tile, fill.Z ?? AverageZ(tile), fill.Graphic.Pick(random), fill.Hue));
                 }
 
                 break;
@@ -322,24 +322,27 @@ public sealed class AreaEditor(IAreaMap map, Random random)
         var objects = new List<MapStaticChange>();
         var ground = new List<MapLandChange>();
 
-        if (swap.Ground ? swap.FromGround == 0 || swap.ToGround == 0 : swap.FromObject == 0 || swap.ToObject == 0)
+        if (swap.Ground ? swap.FromGround.IsEmpty || swap.ToGround.IsEmpty : swap.FromObject.IsEmpty || swap.ToObject.IsEmpty)
             return AreaProblem.NothingChosen;
 
         if (swap.Ground)
         {
             foreach (Point tile in Tiles(area))
             {
-                if (map.ReadLand(tile)?.Graphic == swap.FromGround)
-                    ChangeGround(tile, swap.ToGround, ground);
+                if (map.ReadLand(tile) is { } cell && swap.FromGround.Contains(cell.Graphic))
+                    ChangeGround(tile, swap.ToGround.Pick(random), ground);
             }
         }
         else
         {
             foreach (MapStatic item in ObjectsIn(area))
             {
-                MapStatic changed = item with { Graphic = swap.ToObject, Hue = swap.Hue ?? item.Hue };
+                if (!swap.FromObject.Contains(item.Graphic))
+                    continue;
 
-                if (item.Graphic == swap.FromObject && changed != item)
+                MapStatic changed = item with { Graphic = swap.ToObject.Pick(random), Hue = swap.Hue ?? item.Hue };
+
+                if (changed != item)
                     objects.Add(new MapStaticChange(item, changed));
             }
         }
@@ -356,7 +359,9 @@ public sealed class AreaEditor(IAreaMap map, Random random)
 
         ScatterSettings scatter = Settings.Scatter;
 
-        if (scatter.Graphics.Count == 0)
+        List<TileChoice> choices = scatter.Graphics.FindAll(choice => !choice.IsEmpty);
+
+        if (choices.Count == 0)
             return AreaProblem.NothingChosen;
 
         List<Point> tiles = FreeTiles(area, scatter.OnlyFree);
@@ -374,7 +379,7 @@ public sealed class AreaEditor(IAreaMap map, Random random)
                 continue;
 
             taken.Add(tiles[i]);
-            changes.Add(Placed(tiles[i], AverageZ(tiles[i]), scatter.Graphics[random.Next(scatter.Graphics.Count)], 0));
+            changes.Add(Placed(tiles[i], AverageZ(tiles[i]), choices[random.Next(choices.Count)].Pick(random), 0));
         }
 
         return Send(changes, []);

@@ -122,7 +122,7 @@ public sealed partial class MapEditor : IAreaMap
         SwapSettings swap = Area.Settings.Swap;
 
         return Area.Settings.Take.Includes(z)
-            && (Tool is MapEditorTool.Select or MapEditorTool.Templates || Tool == MapEditorTool.Swap && !swap.Ground && swap.FromObject == graphic);
+            && (Tool is MapEditorTool.Select or MapEditorTool.Templates || Tool == MapEditorTool.Swap && !swap.Ground && swap.FromObject.Contains(graphic));
     }
 
     LandCell? IAreaMap.ReadLand(Point tile) => ReadLand(tile.X, tile.Y);

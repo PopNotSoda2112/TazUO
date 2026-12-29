@@ -108,8 +108,8 @@ public sealed class GroundPanel : VerticalStackPanel
         _groundPicker.Select(ground.Ground, tool == MapEditorTool.Ground);
         _picker.Select(ground.Tile);
 
-        if (ground.Tile != 0)
-            _favourites.Use(ground.Tile);
+        if (ground.Tile.Graphic != 0)
+            _favourites.Use(ground.Tile.Graphic);
 
         if (ground.Level is { } level && _level.Value != level)
             _level.Value = level;
