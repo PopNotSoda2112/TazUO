@@ -239,7 +239,8 @@ namespace ClassicUO.Game
 
                         break;
 
-                    case GameEffect _: break;
+                    case GameEffect _:
+                    case Static { IsEditorPreview: true }: break;
 
                     default:
                         bool canBeAdd = true;

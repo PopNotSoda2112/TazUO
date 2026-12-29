@@ -9,6 +9,7 @@ using ClassicUO.Game.Data;
 using ClassicUO.Game.Effects;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
+using ClassicUO.Game.Managers.MapEditing;
 using ClassicUO.Game.Map;
 using ClassicUO.Game.UI.Gumps;
 using Microsoft.Xna.Framework;
@@ -58,6 +59,7 @@ namespace ClassicUO.Game
             DurabilityManager = new DurabilityManager(this);
             OPL = new ObjectPropertiesListManager(this);
             CoolDownBarManager = new CoolDownBarManager(this);
+            MapEditor = new MapEditor(this);
 
             ProfileManager.CurrentProfileChanged += OnCurrentProfileChanged;
             ApplyWeatherFromProfile();
@@ -89,6 +91,9 @@ namespace ClassicUO.Game
         }
 
         public HouseCustomizationManager CustomHouseManager;
+
+        /// <summary>The tools of our server's world editor</summary>
+        public MapEditor MapEditor { get; }
 
         public WorldMapEntityManager WMapManager { get; }
 
@@ -1111,6 +1116,7 @@ namespace ClassicUO.Game
             }
             Player?.Destroy();
             Player = null;
+            MapEditor.Clear();
             Map?.Destroy();
             Map = null;
             MapEdits.Clear();

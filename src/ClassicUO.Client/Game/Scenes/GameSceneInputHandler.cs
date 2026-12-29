@@ -465,6 +465,9 @@ namespace ClassicUO.Game.Scenes
                 return true;
             }
 
+            if (BeginMapEdit())
+                return true;
+
             SelectedObject.LastLeftDownObject = SelectedObject.Object;
 
             if (ProfileManager.CurrentProfile.EnableDragSelect && DragSelectModifierActive())
@@ -486,6 +489,18 @@ namespace ClassicUO.Game.Scenes
 
             if (ProfileManager.CurrentProfile.SingleClickMobileSetsLastTarget && SelectedObject.Object is Mobile m)
                 World.Instance.TargetManager.LastTargetInfo.SetEntity(m);
+
+            return true;
+        }
+
+        private bool BeginMapEdit()
+        {
+            if (!_world.MapEditor.WantsClick(Keyboard.Alt) || Client.Game.UO.GameCursor.ItemHold.Enabled)
+                return false;
+
+            SelectedObject.LastLeftDownObject = null;
+            _isMouseLeftDown = true;
+            _world.MapEditor.BeginStroke(Keyboard.Alt);
 
             return true;
         }
@@ -536,6 +551,13 @@ namespace ClassicUO.Game.Scenes
             {
                 _isMouseLeftDown = false;
                 _holdMouse2secOverItemTime = 0;
+            }
+
+            if (_world.MapEditor.IsStroking)
+            {
+                _world.MapEditor.EndStroke();
+
+                return true;
             }
 
             //  drag-select code comes first to allow selection finish on mouseup outside of viewport
@@ -945,6 +967,10 @@ namespace ClassicUO.Game.Scenes
                 return false;
             }
 
+            // Two quick clicks are two changes. Not claimed as a double click, since the button's release would be swallowed.
+            if (BeginMapEdit())
+                return false;
+
             BaseGameObject obj = SelectedObject.Object;
 
             switch (obj)
@@ -1234,6 +1260,10 @@ namespace ClassicUO.Game.Scenes
                 }
             }
 
+            if (UIManager.IsMouseOverWorld && _world.MapEditor.OwnsMouse && !HotKeys.IsPressed(HotKeyRegistrar.ZoomScrollId)
+                && _world.MapEditor.Wheel(up))
+                return true;
+
             // There's a bit of an edge case here - if the control is 'scrollable',
             // we may want to direct the input to it, rather than execute a macro.
             // Since it's basically impossible to know, from this vantage point, what gump we're looking at,
@@ -1379,6 +1409,32 @@ namespace ClassicUO.Game.Scenes
             return ok;
         }
 
+        private bool HandleMapEditorKey(SDL.SDL_Keycode key)
+        {
+            if (!_world.MapEditor.IsOpen)
+                return false;
+
+            switch (key)
+            {
+                case SDL.SDL_Keycode.SDLK_ESCAPE:
+                    return _world.MapEditor.Cancel();
+
+                case SDL.SDL_Keycode.SDLK_Z when Keyboard.Ctrl && !Keyboard.Shift:
+                    _world.MapEditor.Undo();
+
+                    return true;
+
+                case SDL.SDL_Keycode.SDLK_Y when Keyboard.Ctrl:
+                case SDL.SDL_Keycode.SDLK_Z when Keyboard.Ctrl:
+                    _world.MapEditor.Redo();
+
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
         internal override void OnKeyDown(SDL.SDL_KeyboardEvent e)
         {
             // The profile is unloaded while the scene tears down, but the SDL save-conflict prompt shown
@@ -1405,6 +1461,9 @@ namespace ClassicUO.Game.Scenes
             {
                 return;
             }
+
+            if (HandleMapEditorKey(key))
+                return;
 
             switch (key)
             {

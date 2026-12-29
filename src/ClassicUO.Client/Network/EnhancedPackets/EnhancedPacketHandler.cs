@@ -28,6 +28,7 @@ public class EnhancedPacketHandler
         Handler.Add(EnhancedPacketType.CreatureDebuffs, CreatureDebuffs);
         Handler.Add(EnhancedPacketType.TransmogrifyLooks, TransmogrifyLooks);
         Handler.Add(EnhancedPacketType.MapBlock, MapBlock);
+        Handler.Add(EnhancedPacketType.MapEditorState, MapEditorState);
     }
 
     /// <summary>
@@ -111,6 +112,8 @@ public class EnhancedPacketHandler
         world.TransmogrifyLooks.ReadAnswer(ref p);
 
     private static void MapBlock(World world, ref StackDataReader p, int version) => MapEdits.Read(world, ref p);
+
+    private static void MapEditorState(World world, ref StackDataReader p, int version) => world.MapEditor.ReadState(ref p);
 
     private readonly Dictionary<ushort, EnhancedOnPacketBufferReader> _handlers = new();
     public delegate void EnhancedOnPacketBufferReader(World world, ref StackDataReader p, int version);

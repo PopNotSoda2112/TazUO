@@ -95,8 +95,7 @@ public class HueSwatch : MyraArtTexture
             {
                 SetHue(picked);
                 HueChanged?.Invoke(this, picked);
-            },
-            isClickable: true
+            }
         ));
     }
 
