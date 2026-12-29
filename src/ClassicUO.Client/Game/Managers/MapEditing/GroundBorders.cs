@@ -142,6 +142,10 @@ public sealed class GroundEntry
 
     /// <summary>Other plain tiles of it, which are left as they are</summary>
     public ushort[] Also { get; set; } = [];
+
+    /// <summary>Whether it makes no hills</summary>
+    [JsonIgnore]
+    public bool LiesFlat => Key is "water" or "lava";
 }
 
 /// <summary>The border between two grounds: the tiles for each shape, with a 0 or a 1 at each corner for the first or the second</summary>

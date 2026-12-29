@@ -52,7 +52,10 @@ public enum MapEditorTool
     Scatter,
 
     /// <summary>Chooses an area to keep, and lists those that were kept</summary>
-    Templates
+    Templates,
+
+    /// <summary>Chooses an area to shape after a picture</summary>
+    HeightMap
 }
 
 /// <summary>What the world editor works on</summary>

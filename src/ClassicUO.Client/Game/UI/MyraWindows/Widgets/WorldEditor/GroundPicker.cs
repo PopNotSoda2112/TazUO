@@ -45,14 +45,14 @@ public sealed class GroundPicker : VerticalStackPanel
     public event Action<int>? Picked;
 
     /// <summary>Shows which one is chosen</summary>
-    /// <param name="ground">Its number</param>
+    /// <param name="ground">Its number, or null for none</param>
     /// <param name="isInUse">Whether to mark it in the list, and not just name it</param>
-    public void Select(int ground, bool isInUse)
+    public void Select(int? ground, bool isInUse)
     {
         for (int i = 0; i < _cells.Count; i++)
             _cells[i].Border = i == ground && isInUse ? _chosenBorder : null;
 
-        _name.Text = NameOf(ground);
+        _name.Text = ground is { } chosen ? NameOf(chosen) : string.Empty;
     }
 
     private static string NameOf(int ground)

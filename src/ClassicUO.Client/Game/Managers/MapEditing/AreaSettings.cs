@@ -46,6 +46,9 @@ public sealed class AreaSettings
 
     /// <summary>For scattering objects</summary>
     public ScatterSettings Scatter { get; } = new();
+
+    /// <summary>For shaping an area after a picture</summary>
+    public HeightMapSettings HeightMap { get; } = new();
 }
 
 /// <summary>Which part of an area counts</summary>
@@ -143,4 +146,47 @@ public sealed class ScatterSettings
 
     /// <summary>Whether tiles with an object on them, water and ground that blocks the way are left out</summary>
     public bool OnlyFree { get; set; } = true;
+}
+
+/// <summary>For shaping an area after a picture</summary>
+public sealed class HeightMapSettings
+{
+    /// <summary>The widest <see cref="Edge"/></summary>
+    public const int MAX_EDGE = 64;
+
+    /// <summary>The picture, or null for none</summary>
+    public HeightMap? Picture { get; set; }
+
+    /// <summary>What its file is called</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The height for black. It may be above that for white, which turns the picture inside out.</summary>
+    public int Black { get; set; }
+
+    /// <summary>The height for white</summary>
+    public int White { get; set; } = 40;
+
+    /// <summary>Over how many tiles the area slopes into the land around it</summary>
+    public int Edge { get; set; } = 5;
+
+    /// <summary>Whether what stands on the ground goes up and down with it</summary>
+    public bool MovesObjects { get; set; } = true;
+
+    /// <summary>Whether <see cref="Bands"/> are painted</summary>
+    public bool Paints { get; set; }
+
+    /// <summary>The grounds to paint by height. A tile gets the lowest one that reaches up to it.</summary>
+    public GroundBand[] Bands { get; } = [new("sand", 2), new("grass", 25), new("rock", sbyte.MaxValue), new(null, 0)];
+}
+
+/// <summary>A kind of ground for all land up to some height</summary>
+/// <param name="key">The ground's name in <see cref="GroundBorders"/>, or null for none</param>
+/// <param name="top">The height it goes up to</param>
+public sealed class GroundBand(string? key, int top)
+{
+    /// <summary>Its number in <see cref="GroundBorders.Grounds"/>, or null for none</summary>
+    public int? Ground { get; set; } = key == null ? null : GroundBorders.Default.NumberOf(key);
+
+    /// <summary>The height it goes up to</summary>
+    public int Top { get; set; } = top;
 }
