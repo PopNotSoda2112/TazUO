@@ -13,36 +13,42 @@ using Myra.Graphics2D.UI;
 
 namespace ClassicUO.Game.UI.MyraWindows.Widgets.WorldEditor;
 
-/// <summary>The world editor's list of tiles with their pictures: all of them by kind and name, the favourites, or the last used</summary>
+/// <summary>The world editor's list of tiles with their pictures: all of them by kind and name, the favourites, the last used, or the player's sets</summary>
 public sealed class TilePicker : VerticalStackPanel
 {
     private const int COLUMNS = 8;
     private const int ROWS = 4;
-    private const int PAGE_SIZE = COLUMNS * ROWS;
+
+    // Leaves room for the buttons of the sets, so that the window stays as high
+    private const int SET_ROWS = 3;
     private const int CELL = 52;
 
     private static readonly SolidBrush _selectedBorder = new(Color.Gold);
 
-    private readonly TileSet _tiles;
+    private readonly TileCatalogue _tiles;
     private readonly TileList _favourites;
     private readonly VerticalStackPanel _grid = new() { Spacing = 1 };
     private readonly MyraInputBox _search;
     private readonly MyraLabel _pageLabel = new(string.Empty, MyraLabel.TextStyle.P);
     private readonly MyraLabel _name = new(string.Empty, MyraLabel.TextStyle.P);
     private readonly MyraButton _favouriteButton;
+    private readonly MyraButton _setButton;
+    private readonly TileSetBar _sets;
+    private readonly HorizontalStackPanel _searchRow;
     private readonly List<ToggleTextButton> _sourceButtons = [];
 
     private List<ushort> _shown = [];
     private Source _source = Source.All;
     private TileCategory _category;
-    private ushort _selected;
+    private TileChoice _selected;
+    private int _setsVersion;
     private int _page;
 
     /// <summary>Builds the list</summary>
     /// <param name="tiles">The tiles to choose from</param>
-    /// <param name="favourites">Where favourites and the last used tiles are kept</param>
-    /// <param name="selected">The tile chosen at the start, or 0</param>
-    public TilePicker(TileSet tiles, TileList favourites, ushort selected)
+    /// <param name="favourites">Where favourites, the last used tiles and the sets are kept</param>
+    /// <param name="selected">The tile or the set chosen at the start</param>
+    public TilePicker(TileCatalogue tiles, TileList favourites, TileChoice selected)
     {
         _tiles = tiles;
         _favourites = favourites;
@@ -54,35 +60,57 @@ public sealed class TilePicker : VerticalStackPanel
         _search.TextChangedByUser += (_, _) => Refill();
 
         _favouriteButton = new MyraButton(string.Empty, ToggleFavourite);
+        _setButton = new MyraButton(string.Empty, ToggleInSet);
+        _setsVersion = favourites.SetsVersion;
+        _sets = new TileSetBar(favourites) { Visible = false };
+        _sets.Changed += OnSetsChanged;
+        _sets.Used += set => Pick(new TileChoice(0, set));
+        _searchRow = BuildSearchRow();
 
         Widgets.Add(BuildSourceRow());
-        Widgets.Add(BuildSearchRow());
+        Widgets.Add(_searchRow);
+        Widgets.Add(_sets);
         Widgets.Add(_grid);
         Widgets.Add(BuildPageRow());
-        Widgets.Add(new HorizontalStackPanel { Spacing = 6, Widgets = { _favouriteButton, _name } });
+        Widgets.Add(_name);
+        Widgets.Add(new HorizontalStackPanel { Spacing = 6, Widgets = { _favouriteButton, _setButton } });
 
         Refill();
         ShowSelected();
     }
 
-    /// <summary>Raised when the player clicks a tile</summary>
-    public event Action<ushort>? Picked;
+    /// <summary>Raised when the player clicks a tile, or chooses a whole set</summary>
+    public event Action<TileChoice>? Picked;
+
+    /// <summary>Raised when the player changes or deletes a set, which others may be showing</summary>
+    public event Action? SetsChanged;
 
     private enum Source
     {
         All,
         Favourites,
-        Recent
+        Recent,
+        Sets
     }
 
-    /// <summary>Marks a tile that was chosen elsewhere. The list stays where it is.</summary>
-    /// <param name="graphic">The tile</param>
-    public void Select(ushort graphic)
+    /// <summary>Marks what was chosen elsewhere. The list stays where it is.</summary>
+    /// <param name="choice">The tile or the set</param>
+    public void Select(TileChoice choice)
     {
-        if (_selected == graphic)
+        // Another list may have changed the sets
+        if (_setsVersion != _favourites.SetsVersion)
+        {
+            _sets.Refill();
+            _selected = choice;
+            ShowSets();
+
+            return;
+        }
+
+        if (_selected == choice)
             return;
 
-        _selected = graphic;
+        _selected = choice;
         ShowPage();
         ShowSelected();
     }
@@ -102,6 +130,7 @@ public sealed class TilePicker : VerticalStackPanel
         AddSource(row, Source.All, TazLang.Get("worldeditor_all", "All tiles"));
         AddSource(row, Source.Favourites, TazLang.Get("worldeditor_favourites", "Favourites"));
         AddSource(row, Source.Recent, TazLang.Get("worldeditor_recent", "Last used"));
+        AddSource(row, Source.Sets, TazLang.Get("worldeditor_sets", "Tile sets"));
 
         return row;
     }
@@ -117,6 +146,8 @@ public sealed class TilePicker : VerticalStackPanel
             }
 
             _source = source;
+            _sets.Visible = source == Source.Sets;
+            _searchRow.Visible = source != Source.Sets;
             Refill();
         }) { SpringLoaded = true, IsToggled = source == _source };
 
@@ -171,6 +202,8 @@ public sealed class TilePicker : VerticalStackPanel
             for (int graphic = 1; graphic < _tiles.Count; graphic++)
                 AddIfWanted((ushort)graphic, search);
         }
+        else if (_source == Source.Sets)
+            _shown.AddRange(_sets.Current?.Tiles ?? []);
         else
         {
             foreach (ushort graphic in _source == Source.Favourites ? _favourites.Favourites : _favourites.Recent)
@@ -213,18 +246,19 @@ public sealed class TilePicker : VerticalStackPanel
 
     private void ShowPage()
     {
-        int pages = Math.Max(1, (_shown.Count + PAGE_SIZE - 1) / PAGE_SIZE);
+        int rows = _source == Source.Sets ? SET_ROWS : ROWS, pageSize = rows * COLUMNS;
+        int pages = Math.Max(1, (_shown.Count + pageSize - 1) / pageSize);
         _page = Math.Clamp(_page, 0, pages - 1);
         _pageLabel.Text = TazLang.GetEx("worldeditor_page", "Page {0} of {1}", [(_page + 1).ToString(), pages.ToString()]);
         _grid.Widgets.Clear();
 
-        for (int row = 0; row < ROWS; row++)
+        for (int row = 0; row < rows; row++)
         {
             var cells = new HorizontalStackPanel { Spacing = 1 };
 
             for (int column = 0; column < COLUMNS; column++)
             {
-                int index = _page * PAGE_SIZE + row * COLUMNS + column;
+                int index = _page * pageSize + row * COLUMNS + column;
                 cells.Widgets.Add(index < _shown.Count ? BuildCell(_shown[index]) : new Panel { Width = CELL, Height = CELL });
             }
 
@@ -244,21 +278,54 @@ public sealed class TilePicker : VerticalStackPanel
         picture.VerticalAlignment = VerticalAlignment.Center;
         cell.Widgets.Add(picture);
 
-        cell.TouchDown += (_, _) =>
-        {
-            Select(graphic);
-            Picked?.Invoke(graphic);
-        };
+        cell.TouchDown += (_, _) => Pick(graphic);
 
         return cell;
     }
 
-    private void ToggleFavourite()
+    private void Pick(TileChoice choice)
     {
-        if (_selected == 0)
+        Select(choice);
+        Picked?.Invoke(choice);
+    }
+
+    private void ToggleInSet()
+    {
+        if (_sets.Current is not { } set || _selected.Graphic == 0)
             return;
 
-        _favourites.Toggle(_selected);
+        _favourites.ToggleInSet(set, _selected.Graphic);
+        _sets.Refill();
+        OnSetsChanged();
+    }
+
+    private void OnSetsChanged()
+    {
+        ShowSets();
+        SetsChanged?.Invoke();
+    }
+
+    // Stays on the page, so that several tiles can be taken out one after another
+    private void ShowSets()
+    {
+        _setsVersion = _favourites.SetsVersion;
+
+        if (_source == Source.Sets)
+        {
+            int page = _page;
+            Refill();
+            GoTo(page);
+        }
+
+        ShowSelected();
+    }
+
+    private void ToggleFavourite()
+    {
+        if (_selected.Graphic == 0)
+            return;
+
+        _favourites.Toggle(_selected.Graphic);
         ShowSelected();
 
         if (_source == Source.Favourites)
@@ -270,12 +337,21 @@ public sealed class TilePicker : VerticalStackPanel
         bool isFavourite = false;
 
         foreach (ushort graphic in _favourites.Favourites)
-            isFavourite |= graphic == _selected;
+            isFavourite |= graphic == _selected.Graphic;
 
-        _favouriteButton.Enabled = _selected != 0;
         _favouriteButton.Text = isFavourite
             ? TazLang.Get("worldeditor_unfavourite", "Remove from favourites")
             : TazLang.Get("worldeditor_favourite", "Add to favourites");
-        _name.Text = _selected == 0 ? TazLang.Get("worldeditor_notile", "No tile chosen") : _tiles.Describe(_selected);
+        // A new text would make it look usable again
+        _favouriteButton.Enabled = _selected.Graphic != 0;
+        _name.Text = _selected.IsEmpty ? TazLang.Get("worldeditor_notile", "No tile chosen") : _tiles.Describe(_selected);
+
+        _setButton.Visible = _sets.Current != null;
+        _setButton.Text = _sets.Current is not { } set ? string.Empty
+            : set.Tiles.Contains(_selected.Graphic)
+                ? TazLang.GetEx("worldeditor_set_takeout", "Take out of \"{0}\"", [set.Name])
+                : TazLang.GetEx("worldeditor_set_add", "Add to \"{0}\"", [set.Name]);
+        _setButton.Enabled = _selected.Graphic != 0;
+        _sets.Mark(_selected);
     }
 }

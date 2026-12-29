@@ -3,7 +3,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.IO;
 using ClassicUO.Configuration;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.Managers.MapEditing;
@@ -22,12 +21,11 @@ namespace ClassicUO.Game.UI.MyraWindows;
 /// </summary>
 public sealed class WorldEditorWindow : MyraControl
 {
-    private const string FAVOURITES_FILE = "worldeditor.json";
     private const int WIDTH = 470;
     private const int HINT_HEIGHT = 40;
 
     private readonly MapEditor _editor;
-    private readonly TileFavourites _favourites = new(Path.Combine(CUOEnviroment.ExecutablePath, "Data", FAVOURITES_FILE));
+    private readonly TileFavourites _favourites;
     private readonly Dictionary<MapEditorTool, ToggleTextButton> _tools = [];
     private readonly Dictionary<MapEditorLayer, ToggleTextButton> _layers = [];
     private readonly HorizontalStackPanel _objectTools = new() { Spacing = 1 };
@@ -60,11 +58,13 @@ public sealed class WorldEditorWindow : MyraControl
     private WorldEditorWindow(World world) : base(TazLang.Get("worldeditor_title", "World editor"))
     {
         _editor = world.MapEditor;
+        _favourites = _editor.Favourites;
+        _favourites.Reload();
 
         _heights = new HeightPanel(_editor);
         _groundPanel = new GroundPanel(_editor, _favourites.Ground);
-        _picker = new TilePicker(_objects, _favourites.Objects, _editor.Graphic);
-        _picker.Picked += _editor.SetGraphic;
+        _picker = new TilePicker(_objects, _favourites.Objects, _editor.Tile);
+        _picker.Picked += _editor.SetTile;
 
         _hue = new HueSelector(_editor.Hue);
         _hue.HueChanged += (_, hue) => _editor.SetHue(hue);
@@ -270,10 +270,10 @@ public sealed class WorldEditorWindow : MyraControl
         }
 
         _heights.Refresh();
-        _picker.Select(_editor.Graphic);
+        _picker.Select(_editor.Tile);
 
-        if (_editor.Graphic != 0)
-            _favourites.Objects.Use(_editor.Graphic);
+        if (_editor.Tile.Graphic != 0)
+            _favourites.Objects.Use(_editor.Tile.Graphic);
 
         if (_hue.Hue != _editor.Hue)
             _hue.Hue = _editor.Hue;
@@ -322,7 +322,7 @@ public sealed class WorldEditorWindow : MyraControl
         MapEditorTool.Delete => TazLang.Get("worldeditor_hint_delete", "Click an object to remove it, or hold and drag."),
         MapEditorTool.Pick => TazLang.Get("worldeditor_hint_copy", "Click an object to place more like it."),
         MapEditorTool.Ground => TazLang.Get("worldeditor_hint_ground", "Hold and drag to paint the chosen ground. The wheel changes the brush size."),
-        MapEditorTool.GroundTile => TazLang.Get("worldeditor_hint_groundtile", "Hold and drag to paint just the chosen tile. The wheel changes the brush size."),
+        MapEditorTool.GroundTile => TazLang.Get("worldeditor_hint_groundtiles", "Hold and drag to paint just the chosen tile or set. The wheel changes the brush size."),
         MapEditorTool.Raise => TazLang.Get("worldeditor_hint_raise", "Hold and drag to raise the ground. The wheel changes the brush size."),
         MapEditorTool.Lower => TazLang.Get("worldeditor_hint_lower", "Hold and drag to lower the ground. The wheel changes the brush size."),
         MapEditorTool.Level => TazLang.Get("worldeditor_hint_level", "Hold and drag to make the ground flat. The wheel changes the brush size."),

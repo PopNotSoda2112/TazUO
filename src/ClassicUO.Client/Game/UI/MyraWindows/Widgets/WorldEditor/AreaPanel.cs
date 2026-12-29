@@ -16,6 +16,7 @@ public sealed class AreaPanel : VerticalStackPanel
 
     private readonly MapEditor _editor;
     private readonly AreaSettings _settings;
+    private readonly TileList _kept;
     private readonly ObjectTiles _objects = new();
     private readonly GroundTiles _grounds = new();
     private readonly TilePicker _objectPicker;
@@ -30,6 +31,9 @@ public sealed class AreaPanel : VerticalStackPanel
     private readonly TileSlot _to;
     private readonly List<TileSlot> _scattered = [];
 
+    // Scattering uses many, so the list marks the one clicked last
+    private TileChoice _lastScattered;
+
     // Whether the next tile chosen is the one to look for, rather than the one to put there
     private bool _choosesFrom = true;
 
@@ -40,14 +44,17 @@ public sealed class AreaPanel : VerticalStackPanel
     {
         _editor = editor;
         _settings = editor.Area.Settings;
+        _kept = favourites.Objects;
         Spacing = 6;
 
         _objectPicker = new TilePicker(_objects, favourites.Objects, 0);
-        _objectPicker.Picked += graphic => Choose(graphic, false);
+        _objectPicker.Picked += choice => Choose(choice, false);
         _tilePicker = new TilePicker(_grounds, favourites.Ground, 0);
-        _tilePicker.Picked += graphic => Choose(graphic, true);
+        _tilePicker.Picked += choice => Choose(choice, true);
         _groundPicker.Picked += ground => Set(() => _settings.Fill.Ground = ground);
-        _editor.AreaTilePicked += Choose;
+        _objectPicker.SetsChanged += Refresh;
+        _tilePicker.SetsChanged += Refresh;
+        _editor.AreaTilePicked += ChooseTile;
 
         _from = new TileSlot(() => Set(() => _choosesFrom = true));
         _to = new TileSlot(() => Set(() => _choosesFrom = false));
@@ -69,7 +76,7 @@ public sealed class AreaPanel : VerticalStackPanel
     }
 
     /// <summary>Lets go of the editor. The window calls this when it closes.</summary>
-    public void Detach() => _editor.AreaTilePicked -= Choose;
+    public void Detach() => _editor.AreaTilePicked -= ChooseTile;
 
     /// <summary>Shows how the editor is set now</summary>
     public void Refresh()
@@ -89,15 +96,18 @@ public sealed class AreaPanel : VerticalStackPanel
         _swapColour.Visible = !swap.Ground;
 
         _groundPicker.Select(_settings.Fill.Ground, true);
-        _objectPicker.Select(fills ? _settings.Fill.Graphic : swaps ? _choosesFrom ? swap.FromObject : swap.ToObject : (ushort)0);
+        _objectPicker.Select(fills ? _settings.Fill.Graphic : swaps ? _choosesFrom ? swap.FromObject : swap.ToObject : _lastScattered);
         _tilePicker.Select(fills ? _settings.Fill.Tile : _choosesFrom ? swap.FromGround : swap.ToGround);
 
-        TileSet swapped = swap.Ground ? _grounds : _objects;
+        TileCatalogue swapped = swap.Ground ? _grounds : _objects;
         _from.Show(swapped, swap.Ground ? swap.FromGround : swap.FromObject, _choosesFrom);
         _to.Show(swapped, swap.Ground ? swap.ToGround : swap.ToObject, !_choosesFrom);
 
+        // A deleted set would keep its place
+        _settings.Scatter.Graphics.RemoveAll(choice => choice.Set != null && !_kept.HasSet(choice.Set));
+
         for (int i = 0; i < _scattered.Count; i++)
-            _scattered[i].Show(_objects, i < _settings.Scatter.Graphics.Count ? _settings.Scatter.Graphics[i] : (ushort)0, false);
+            _scattered[i].Show(_objects, i < _settings.Scatter.Graphics.Count ? _settings.Scatter.Graphics[i] : default, false);
 
         _chosen.Text = DescribeArea();
         _lift.Text = _editor.Lift == 0 ? string.Empty : TazLang.GetEx("worldeditor_lift", "Raised by {0} with the mouse wheel", [_editor.Lift.ToString()]);
@@ -117,29 +127,34 @@ public sealed class AreaPanel : VerticalStackPanel
             );
     }
 
-    private void Choose(ushort graphic, bool isGround)
+    private void ChooseTile(ushort graphic, bool isGround) => Choose(graphic, isGround);
+
+    private void Choose(TileChoice choice, bool isGround)
     {
         SwapSettings swap = _settings.Swap;
+
+        if (_editor.Tool == MapEditorTool.Scatter && !isGround)
+            _lastScattered = choice;
 
         switch (_editor.Tool)
         {
             case MapEditorTool.Fill when isGround && _settings.Fill.Kind == AreaFill.GroundTile:
-                _settings.Fill.Tile = graphic;
+                _settings.Fill.Tile = choice;
 
                 break;
 
             case MapEditorTool.Fill when !isGround && _settings.Fill.Kind == AreaFill.Object:
-                _settings.Fill.Graphic = graphic;
+                _settings.Fill.Graphic = choice;
 
                 break;
 
             case MapEditorTool.Swap when isGround == swap.Ground:
-                ChooseSwapped(graphic);
+                ChooseSwapped(choice);
 
                 break;
 
-            case MapEditorTool.Scatter when !isGround && _settings.Scatter.Graphics.Count < MAX_SCATTERED && !_settings.Scatter.Graphics.Contains(graphic):
-                _settings.Scatter.Graphics.Add(graphic);
+            case MapEditorTool.Scatter when !isGround && _settings.Scatter.Graphics.Count < MAX_SCATTERED && !_settings.Scatter.Graphics.Contains(choice):
+                _settings.Scatter.Graphics.Add(choice);
 
                 break;
         }
@@ -147,18 +162,18 @@ public sealed class AreaPanel : VerticalStackPanel
         Refresh();
     }
 
-    private void ChooseSwapped(ushort graphic)
+    private void ChooseSwapped(TileChoice choice)
     {
         SwapSettings swap = _settings.Swap;
 
         if (swap.Ground && _choosesFrom)
-            swap.FromGround = graphic;
+            swap.FromGround = choice;
         else if (swap.Ground)
-            swap.ToGround = graphic;
+            swap.ToGround = choice;
         else if (_choosesFrom)
-            swap.FromObject = graphic;
+            swap.FromObject = choice;
         else
-            swap.ToObject = graphic;
+            swap.ToObject = choice;
 
         _choosesFrom = false;
     }

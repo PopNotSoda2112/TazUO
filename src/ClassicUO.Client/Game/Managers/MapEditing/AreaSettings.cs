@@ -94,11 +94,11 @@ public sealed class FillSettings
     /// <summary>The kind of ground, by its number in <see cref="GroundBorders.Grounds"/></summary>
     public int Ground { get; set; }
 
-    /// <summary>The tile of ground, or 0 for none</summary>
-    public ushort Tile { get; set; }
+    /// <summary>The tile of ground, or a set of them</summary>
+    public TileChoice Tile { get; set; }
 
-    /// <summary>The object, or 0 for none</summary>
-    public ushort Graphic { get; set; }
+    /// <summary>The object, or a set of them</summary>
+    public TileChoice Graphic { get; set; }
 
     /// <summary>The object's colour</summary>
     public ushort Hue { get; set; }
@@ -113,17 +113,17 @@ public sealed class SwapSettings
     /// <summary>Whether it swaps ground rather than objects</summary>
     public bool Ground { get; set; }
 
-    /// <summary>The object to look for, or 0 for none</summary>
-    public ushort FromObject { get; set; }
+    /// <summary>The object to look for, or a set of which each counts</summary>
+    public TileChoice FromObject { get; set; }
 
-    /// <summary>The object to put there, or 0 for none</summary>
-    public ushort ToObject { get; set; }
+    /// <summary>The object to put there, or a set to mix</summary>
+    public TileChoice ToObject { get; set; }
 
-    /// <summary>The tile of ground to look for, or 0 for none</summary>
-    public ushort FromGround { get; set; }
+    /// <summary>The tile of ground to look for, or a set of which each counts</summary>
+    public TileChoice FromGround { get; set; }
 
-    /// <summary>The tile of ground to put there, or 0 for none</summary>
-    public ushort ToGround { get; set; }
+    /// <summary>The tile of ground to put there, or a set to mix</summary>
+    public TileChoice ToGround { get; set; }
 
     /// <summary>The colour the objects get, or null to keep their own</summary>
     public ushort? Hue { get; set; }
@@ -132,8 +132,8 @@ public sealed class SwapSettings
 /// <summary>For scattering objects</summary>
 public sealed class ScatterSettings
 {
-    /// <summary>The objects to choose from</summary>
-    public List<ushort> Graphics { get; } = [];
+    /// <summary>What to choose from. A set comes up as often as a single object does.</summary>
+    public List<TileChoice> Graphics { get; } = [];
 
     /// <summary>On how many of every hundred tiles</summary>
     public int Percent { get; set; } = 5;

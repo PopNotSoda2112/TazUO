@@ -83,6 +83,17 @@ public class GroundEditorTests
     }
 
     [Fact]
+    public void OneTile_WithASet_MixesIt_AndSettlesEachTileOnceInADrag()
+    {
+        _editor.Tile = new TileChoice(0, new TileSet { Tiles = [0x71, 0x72, 0x73] });
+        _editor.Brush.Set(9, false);
+        Drag(MapEditorTool.GroundTile, _middle, new Point(36, 30), new Point(28, 32));
+
+        _sent.SelectMany(changes => changes).Select(change => (change.X, change.Y)).Should().OnlyHaveUniqueItems();
+        _sent.SelectMany(changes => changes).Select(change => change.Cell.Graphic).Distinct().Should().HaveCount(3);
+    }
+
+    [Fact]
     public void Paint_BesideWater_LeavesTheWaterAlone()
     {
         foreach (Point tile in _map.Keys.Where(tile => tile.X >= 32).ToArray())

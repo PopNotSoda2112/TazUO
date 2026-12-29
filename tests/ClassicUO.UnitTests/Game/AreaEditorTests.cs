@@ -315,6 +315,64 @@ public class AreaEditorTests : IAreaMap
         _land.Count(cell => cell.Value.Graphic == 0x16).Should().Be(100);
     }
 
+    [Fact]
+    public void ASet_IsMixed_ByFillAndSwap()
+    {
+        var walls = new TileSet { Name = "walls", Tiles = [WALL, WALL + 1, WALL + 2] };
+        var trees = new TileSet { Name = "trees", Tiles = [TREE, TREE + 1] };
+        Choose(10, 10, 29, 29);
+        _area.Settings.Fill.Kind = AreaFill.Object;
+        _area.Settings.Fill.Graphic = new TileChoice(0, new TileSet());
+        _area.Fill().Should().Be(AreaProblem.NothingChosen);
+
+        _area.Settings.Fill.Graphic = new TileChoice(0, walls);
+        _area.Fill().Should().Be(AreaProblem.None);
+        _objects.Should().HaveCount(400);
+        _objects.Select(item => item.Graphic).Distinct().Should().BeEquivalentTo(walls.Tiles);
+
+        Add(15, 15, 0, 999, 0);
+        _area.Settings.Swap.FromObject = new TileChoice(0, walls);
+        _area.Settings.Swap.ToObject = new TileChoice(0, trees);
+        _area.Swap().Should().Be(AreaProblem.None);
+        _objects.Should().HaveCount(401).And.ContainSingle(item => item.Graphic == 999);
+        _objects.Select(item => item.Graphic).Distinct().Should().BeEquivalentTo([.. trees.Tiles, (ushort)999]);
+    }
+
+    [Fact]
+    public void ASetOfGround_IsMixed_ByFillAndSwap()
+    {
+        var dirt = new TileSet { Name = "dirt", Tiles = [0x71, 0x72, 0x73] };
+        Choose(10, 10, 29, 29);
+        _area.Settings.Fill.Kind = AreaFill.GroundTile;
+        _area.Settings.Fill.Tile = new TileChoice(0, dirt);
+        _area.Fill().Should().Be(AreaProblem.None);
+        _land.Values.Select(cell => cell.Graphic).Distinct().Should().BeEquivalentTo([GRASS, .. dirt.Tiles]);
+
+        _area.Settings.Swap.Ground = true;
+        _area.Settings.Swap.FromGround = new TileChoice(0, dirt);
+        _area.Settings.Swap.ToGround = GRASS;
+        _area.Swap().Should().Be(AreaProblem.None);
+        _land.Values.Should().OnlyContain(cell => cell.Graphic == GRASS);
+    }
+
+    [Fact]
+    public void Scatter_LeavesOutAnEmptySet_AndCountsASetAsOne()
+    {
+        Choose(10, 10, 49, 49);
+        ScatterSettings scatter = _area.Settings.Scatter;
+        scatter.Percent = 100;
+        scatter.Graphics.Add(new TileChoice(0, new TileSet()));
+        _area.Scatter().Should().Be(AreaProblem.NothingChosen);
+
+        scatter.Graphics.Add(WALL);
+        scatter.Graphics.Add(new TileChoice(0, new TileSet { Tiles = [TREE, TREE + 1, TREE + 2, TREE + 3] }));
+        _area.Scatter();
+
+        _objects.Should().HaveCount(1600);
+        _objects.Count(item => item.Graphic == WALL).Should().BeInRange(700, 900);
+        _objects.Select(item => item.Graphic).Distinct().Should().HaveCount(5);
+    }
+
     [Theory]
     [InlineData(10, 0)]
     [InlineData(100, 0)]
