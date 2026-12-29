@@ -119,6 +119,8 @@ public sealed partial class MapEditor
         Ground = new GroundEditor(tile => ReadLand(tile.X, tile.Y), SendLand, new Random());
         Area = new AreaEditor(this, new Random());
         _areaPreview = new AreaPreview(world);
+        Area.Settings.Take.View = View;
+        View.Changed += () => Changed?.Invoke();
     }
 
     /// <summary>Raised when anything the window shows has changed</summary>
@@ -135,6 +137,12 @@ public sealed partial class MapEditor
 
     /// <summary>The settings and the work of the tools for the ground</summary>
     public GroundEditor Ground { get; }
+
+    /// <summary>Which heights are shown while the editor is open</summary>
+    public HeightView View { get; } = new();
+
+    /// <summary>The same, or null while everything is shown as the game always does</summary>
+    public HeightView ActiveView => IsOpen && View.IsOn ? View : null;
 
     /// <summary>The tile to place</summary>
     public ushort Graphic { get; private set; }
@@ -179,6 +187,9 @@ public sealed partial class MapEditor
 
     /// <summary>Whether the mouse should find the ground and pass through everything that stands on it</summary>
     public bool EditsGround => OwnsMouse && (Layer == MapEditorLayer.Ground || Layer == MapEditorLayer.Areas && !PicksObject);
+
+    /// <summary>Whether floors count as ground for that, since those of the floor shown may lie far above the real ground</summary>
+    public bool FindsFloors => Layer == MapEditorLayer.Areas && ActiveView != null;
 
     /// <summary>What the mouse points at, as the map files hold it, or null when it isn't part of the map</summary>
     public MapStatic? Hovered => SelectedObject.Object is Static { IsDestroyed: false } item ? ReadStatic(item) : null;
@@ -249,6 +260,14 @@ public sealed partial class MapEditor
         _unanswered = 0;
         Ground.OnAllAnswered();
         Area.LeaveMap();
+        View.Reset();
+    }
+
+    /// <summary>Shows only the floor the player stands on</summary>
+    public void ShowOwnFloor()
+    {
+        if (_world.Player is { } player)
+            View.ShowFloor(player.Z);
     }
 
     /// <summary>Changes what a click does. Puts down whatever the last tool held, where it was.</summary>
@@ -405,7 +424,7 @@ public sealed partial class MapEditor
 
         if (Tool == MapEditorTool.Place)
         {
-            if (NextPlace() is not { } place)
+            if (NextPlace() is not { } place || IsOutOfView(place))
                 return;
 
             // What the mouse points at may stand on another tile than the one that lies under it at that height
@@ -568,6 +587,7 @@ public sealed partial class MapEditor
         {
             _map = _world.Map?.Index ?? -1;
             Area.LeaveMap();
+            View.Reset();
             SetTool(Tool);
         }
 
@@ -695,7 +715,7 @@ public sealed partial class MapEditor
             if (_carried is { } item)
                 _grabbedAt = TileAt(MouseInView(), item.Z) - new Point(item.X, item.Y);
         }
-        else if (NextMove() is { } place)
+        else if (NextMove() is { } place && !IsOutOfView(place))
         {
             SendIfDifferent(_carried.Value, place);
 
@@ -704,6 +724,17 @@ public sealed partial class MapEditor
         }
 
         Changed?.Invoke();
+    }
+
+    // It would seem to have failed, and be tried again and again
+    private bool IsOutOfView(MapStatic place)
+    {
+        if (View.Includes(place.Z))
+            return false;
+
+        Say(Describe(AreaProblem.OutOfView));
+
+        return true;
     }
 
     // Keeps to the same object while the mouse rests, even once that has been lifted out from under it. The server handles
@@ -724,6 +755,10 @@ public sealed partial class MapEditor
             return;
 
         MapStatic raised = item with { Z = (sbyte)Math.Clamp(item.Z + step, sbyte.MinValue, sbyte.MaxValue) };
+
+        if (IsOutOfView(raised))
+            return;
+
         _wheeledAt = Time.Ticks;
         _wheeled = raised;
         SendIfDifferent(item, raised);
@@ -766,11 +801,14 @@ public sealed partial class MapEditor
         }
     }
 
-    // Black, empty ground isn't drawn and so can't be found by the mouse; the tile there at the player's height will do
+    // Black, empty ground isn't drawn and so can't be found by the mouse; the tile there at the player's height, or that of the
+    // floor shown, will do
     private Point? GroundUnderMouse() => SelectedObject.Object switch
     {
+        // Seen through a gap in the floor that is shown; the mouse means the place on that floor
+        Land land when FindsFloors && !View.Includes(land.AverageZ) => TileAt(MouseInView(), View.FloorZ),
         GameObject item => new Point(item.X, item.Y),
-        null when UIManager.IsMouseOverWorld && _world.Player is { } player => TileAt(MouseInView(), player.Z),
+        null when UIManager.IsMouseOverWorld && _world.Player is { } player => TileAt(MouseInView(), ActiveView?.FloorZ ?? player.Z),
         _ => null
     };
 

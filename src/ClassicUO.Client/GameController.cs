@@ -1116,10 +1116,13 @@ namespace ClassicUO
                     {
                         _ignoreNextTextInput = false;
 
-                        UIManager.KeyboardFocusControl?.InvokeKeyDown(
-                            (SDL_Keycode)sdlEvent->key.key,
-                            sdlEvent->key.mod
-                        );
+                        if (Scene is not GameScene game || !game.TakesKeyFromChat((SDL_Keycode)sdlEvent->key.key))
+                        {
+                            UIManager.KeyboardFocusControl?.InvokeKeyDown(
+                                (SDL_Keycode)sdlEvent->key.key,
+                                sdlEvent->key.mod
+                            );
+                        }
 
                         Scene.OnKeyDown(sdlEvent->key);
                     }
