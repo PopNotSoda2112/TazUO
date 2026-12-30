@@ -452,6 +452,8 @@ namespace ClassicUO.Game.Scenes
 
             _world.TargetManager.Reset();
 
+            Client.Game.MapWindow.Suspend();
+
             // special case for wmap. this allow us to save settings
             UIManager.GetGump<WorldMapGump>()?.SaveSettings();
 

@@ -405,6 +405,10 @@ internal static class GameActions
             worldMap = new WorldMapGump(world);
             UIManager.Add(worldMap);
         }
+        else if (worldMap.IsInOwnWindow)
+        {
+            worldMap.MoveToOwnWindow();
+        }
         else
         {
             worldMap.BringOnTop();

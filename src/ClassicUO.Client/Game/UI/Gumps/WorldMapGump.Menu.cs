@@ -74,6 +74,12 @@ public partial class WorldMapGump
         if (EnhancedMapManager.Instance.CanSendAlert)
             menu.Add(BuildAlertMenu());
 
+
+        if (IsInOwnWindow)
+            menu.Add(TazLang.Get("map_own_window_leave"), Client.Game.MapWindow.Close);
+        else
+            menu.Add(TazLang.Get("map_own_window_open"), () => MoveToOwnWindow());
+
         menu.Add(TazLang.Get("map_settings"), OpenSettings);
         menu.Add(TazLang.Get("save_close"), Dispose);
     }

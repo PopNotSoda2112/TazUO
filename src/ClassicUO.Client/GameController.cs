@@ -77,6 +77,12 @@ namespace ClassicUO
         /// </summary>
         public string CustomWindowTitle { get; private set; } = string.Empty;
 
+        /// <summary>The window that shows the world map outside the game's own</summary>
+        internal MapWindow MapWindow { get; }
+
+        /// <summary>What everything is drawn with</summary>
+        internal UltimaBatcher2D Batcher => _uoSpriteBatch;
+
         public GameController(IPluginHost pluginHost)
         {
             GraphicManager = new GraphicsDeviceManager(this);
@@ -97,6 +103,7 @@ namespace ClassicUO
             IsFixedTimeStep = false; // Settings.GlobalSettings.FixedTimeStep;
             TargetElapsedTime = TimeSpan.FromMilliseconds(1000.0 / 250.0);
             PluginHost = pluginHost;
+            MapWindow = new MapWindow(this);
             bufferRect = new Rectangle(0, 0, GraphicManager.PreferredBackBufferWidth, GraphicManager.PreferredBackBufferHeight);
 
             SDL.SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
@@ -835,7 +842,11 @@ namespace ClassicUO
             SelectedObject.SelectedContainer = null;
 
             _uoSpriteBatch.Begin();
-            UO.GameCursor?.Draw(_uoSpriteBatch);
+
+            // It is drawn in the window it is over
+            if (!Mouse.IsInOtherWindow)
+                UO.GameCursor?.Draw(_uoSpriteBatch);
+
             _uoSpriteBatch.End();
 
             Profiler.ExitContext("SceneRender");
@@ -893,6 +904,21 @@ namespace ClassicUO
         }
 
         protected override bool BeginDraw() => !_suppressedDraw && base.BeginDraw();
+
+        protected override void EndDraw()
+        {
+            if (!SecondWindow.TryPresentMain(GraphicsDevice, GraphicManager.PreferredBackBufferWidth, GraphicManager.PreferredBackBufferHeight))
+                base.EndDraw();
+
+            try
+            {
+                MapWindow.Draw(_uoSpriteBatch);
+            }
+            catch (Exception e)
+            {
+                HandleFrameCrash(e);
+            }
+        }
 
         /// <summary>
         ///     Reports an exception that escaped a frame and, while <see cref="CrashRecoveryGuard"/> allows it,
@@ -1042,6 +1068,9 @@ namespace ClassicUO
             {
                 return true;
             }
+
+            if (MapWindow.Handle(ref *sdlEvent))
+                return false;
 
             switch ((SDL_EventType)sdlEvent->type)
             {
@@ -1488,7 +1517,7 @@ namespace ClassicUO
                 width = GraphicManager.PreferredBackBufferWidth;
                 height = GraphicManager.PreferredBackBufferHeight;
                 colors = new Color[width * height];
-                GraphicsDevice.GetBackBufferData(colors);
+                GraphicsDevice.GetBackBufferData(new Rectangle(0, 0, width, height), colors, 0, colors.Length);
             }
 
             // The render target's alpha channel is not fully opaque in the world viewport (lighting
@@ -1529,6 +1558,10 @@ namespace ClassicUO
 
         public void ClipboardScreenshot(Rectangle position, GraphicsDevice graphicDevice)
         {
+            // Only the game's own window can be read
+            if (SecondScreen.Contains(position.X))
+                return;
+
             var colors = new Color[position.Width * position.Height];
 
             // GPU readback must run on the main thread; the encode is offloaded below.

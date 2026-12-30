@@ -674,14 +674,29 @@ namespace ClassicUO.Game.Managers
         {
             SortControlsByInfo();
             batcher.Begin();
+            DrawGumps(batcher, false);
+            batcher.End();
+        }
 
+        /// <summary>Draws the gumps on the <see cref="SecondScreen"/>, which <see cref="Draw"/> leaves out</summary>
+        /// <param name="batcher">The batcher, which must not be drawing</param>
+        /// <param name="toWindow">Moves the second screen to the corner of its window</param>
+        internal static void DrawSecondScreen(UltimaBatcher2D batcher, Matrix toWindow)
+        {
+            batcher.Begin(null, toWindow);
+            DrawGumps(batcher, true);
+            batcher.End();
+        }
+
+        private static void DrawGumps(UltimaBatcher2D batcher, bool isSecondScreen)
+        {
             for (LinkedListNode<IGui> last = Gumps.Last; last != null; last = last.Previous)
             {
                 IGui g = last.Value;
-                g.Draw(batcher, g.X, g.Y);
-            }
 
-            batcher.End();
+                if (SecondScreen.Contains(g.X) == isSecondScreen)
+                    g.Draw(batcher, g.X, g.Y);
+            }
         }
 
         public static void Add(IGui gump, bool front = true)

@@ -464,6 +464,7 @@ namespace ClassicUO.Configuration
         public bool ShowJournalSystem { get; set => SetProperty(ref field, value); } = true;
         public bool ShowJournalGuildAlly { get; set => SetProperty(ref field, value); } = true;
 
+        public MapWindowSettings WorldMapWindow { get; set; } = new();
         public int WorldMapWidth { get; set => SetProperty(ref field, value); } = 400;
         public int WorldMapHeight { get; set => SetProperty(ref field, value); } = 400;
         public string WorldMapTtfFont { get; set => SetProperty(ref field, value); } = string.Empty;
