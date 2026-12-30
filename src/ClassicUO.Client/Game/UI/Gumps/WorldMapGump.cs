@@ -207,7 +207,7 @@ public partial class WorldMapGump : ResizableGump
                 if (!_freeView)
                 {
                     _isScrolling = false;
-                    if (!IsLocked)
+                    if (!IsLocked && !IsInOwnWindow)
                     {
                         CanMove = true;
                     }
@@ -219,6 +219,13 @@ public partial class WorldMapGump : ResizableGump
     public override void Restore(XmlElement xml)
     {
         base.Restore(xml);
+
+        // Saved while it was in its own window
+        if (SecondScreen.Contains(X))
+        {
+            X = _last_position.X;
+            Y = _last_position.Y;
+        }
 
         BuildGump();
     }
@@ -281,8 +288,8 @@ public partial class WorldMapGump : ResizableGump
 
         // While in fullscreen mode, persist the windowed (pre-fullscreen) bounds so the
         // map restores to its previous size/position rather than staying fullscreen.
-        ProfileManager.CurrentProfile.WorldMapWidth = _isFullscreen ? _preFullscreenBounds.Width : Width;
-        ProfileManager.CurrentProfile.WorldMapHeight = _isFullscreen ? _preFullscreenBounds.Height : Height;
+        ProfileManager.CurrentProfile.WorldMapWidth = _isFullscreen || IsInOwnWindow ? _preFullscreenBounds.Width : Width;
+        ProfileManager.CurrentProfile.WorldMapHeight = _isFullscreen || IsInOwnWindow ? _preFullscreenBounds.Height : Height;
 
         ProfileManager.CurrentProfile.WorldMapFlipMap = _flipMap;
         ProfileManager.CurrentProfile.WorldMapFreeView = FreeView;
@@ -316,7 +323,7 @@ public partial class WorldMapGump : ResizableGump
         ProfileManager.CurrentProfile.WorldMapTtfFontSize = _ttfFontSize;
 
         ProfileManager.CurrentProfile.WorldMapShowGridIfZoomed = _showGridIfZoomed;
-        ProfileManager.CurrentProfile.WorldMapPosition = _isFullscreen ? new Point(_preFullscreenBounds.X, _preFullscreenBounds.Y) : new Point(X, Y);
+        ProfileManager.CurrentProfile.WorldMapPosition = _isFullscreen || IsInOwnWindow ? new Point(_preFullscreenBounds.X, _preFullscreenBounds.Y) : new Point(X, Y);
         ProfileManager.CurrentProfile.WorldMapAllowPositionalTarget = _allowPositionalTarget;
         ProfileManager.CurrentProfile.WorldMapDoubleClickAction = _doubleClickAction;
     }
@@ -442,6 +449,7 @@ public partial class WorldMapGump : ResizableGump
         if (_map.Index != World.MapIndex && !_freeView)
             ChangeMap(World.MapIndex);
 
+        OpenOwnWindowWhenDue();
         UpdatePlaces();
 
         // Drop cached TTF TextBoxes that haven't been drawn recently so names/markers that
@@ -3421,10 +3429,12 @@ public partial class WorldMapGump : ResizableGump
             BuildContextMenu();
         }
 
+        _isPressedInOwnWindow = false;
+
         if (button == MouseButtonType.Left && !Keyboard.Alt)
         {
             _isScrolling = false;
-            if (!IsLocked)
+            if (!IsLocked && !IsInOwnWindow)
             {
                 CanMove = true;
             }
@@ -3488,6 +3498,8 @@ public partial class WorldMapGump : ResizableGump
                 BeginFreshNavTo(mapIndex, wX, wY);
                 return;
             }
+
+            _isPressedInOwnWindow = IsInOwnWindow && button == MouseButtonType.Left && !_freeView;
 
             if (button == MouseButtonType.Left && (Keyboard.Alt || _freeView) || button == MouseButtonType.Middle)
             {
@@ -3677,6 +3689,7 @@ public partial class WorldMapGump : ResizableGump
     public override void OnMouseOver(int x, int y)
     {
         _lastMousePosition = new Point(x, y);
+        BeginDragInOwnWindow();
 
         Point offset = Mouse.LButtonPressed ? Mouse.LDragOffset : Mouse.MButtonPressed ? Mouse.MDragOffset : Point.Zero;
 
@@ -3791,6 +3804,12 @@ public partial class WorldMapGump : ResizableGump
 
     private void ToggleFullscreen()
     {
+        if (IsInOwnWindow)
+        {
+            Client.Game.MapWindow.ToggleFullscreen();
+            return;
+        }
+
         if (!_isFullscreen)
         {
             // Remember the current windowed bounds so we can restore them later.

@@ -184,8 +184,9 @@ namespace ClassicUO.Game.UI
             int placementWidth = Math.Max(bgWidth, _textBox.Width);
             int placementHeight = Math.Max(bgHeight, _textBox.Height);
 
-            x = ResolveAxis(x, 0, 0, placementWidth, ScaleHelper.LogicalWindowWidth);
-            y = ResolveAxis(y, CURSOR_OFFSET_BELOW, CURSOR_OFFSET_ABOVE, placementHeight, ScaleHelper.LogicalWindowHeight);
+            Rectangle screen = SecondScreen.BoundsAt(x);
+            x = screen.X + ResolveAxis(x - screen.X, 0, 0, placementWidth, screen.Width);
+            y = ResolveAxis(y, CURSOR_OFFSET_BELOW, CURSOR_OFFSET_ABOVE, placementHeight, screen.Height);
 
             int bgX = x - 4;
             int bgY = y - BACKGROUND_TOP_PADDING;

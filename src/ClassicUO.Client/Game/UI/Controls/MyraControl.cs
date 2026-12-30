@@ -242,6 +242,10 @@ public class MyraControl : IGui, IDisposable
 
     public void SetPosition(int x, int y)
     {
+        // These windows are always drawn in the game's own window
+        if (SecondScreen.Contains(x))
+            x -= SecondScreen.LEFT;
+
         _rootWindow.Left = x;
         _rootWindow.Top = y;
         UpdateBoundsToContents();

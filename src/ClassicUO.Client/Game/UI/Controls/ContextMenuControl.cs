@@ -173,8 +173,8 @@ namespace ClassicUO.Game.UI.Controls
             // scale is already baked into _background.Width/Height. Convert the
             // window bounds into that same logical space so the menu stays on
             // screen regardless of global or context menu scaling.
-            int windowWidth = ScaleHelper.LogicalWindowWidth;
-            int windowHeight = ScaleHelper.LogicalWindowHeight;
+            Rectangle window = SecondScreen.BoundsAt(Mouse.Position.X);
+            int windowHeight = window.Height;
 
             if (y >= windowHeight >> 1)
             {
@@ -187,14 +187,14 @@ namespace ClassicUO.Game.UI.Controls
             X = Mouse.Position.X + 5;
             Y = Mouse.Position.Y - 20;
 
-            if (X + _background.Width > windowWidth)
+            if (X + _background.Width > window.Right)
             {
-                X = windowWidth - _background.Width;
+                X = window.Right - _background.Width;
             }
 
-            if (X < 0)
+            if (X < window.X)
             {
-                X = 0;
+                X = window.X;
             }
 
             if (Y + _background.Height > windowHeight)
@@ -647,8 +647,8 @@ namespace ClassicUO.Game.UI.Controls
                 {
                     // Bounds are in physical pixels; submenu coordinates live in the
                     // same logical UI space as the parent, so scale by RenderScale.
-                    int windowWidth = ScaleHelper.LogicalWindowWidth;
-                    int windowHeight = ScaleHelper.LogicalWindowHeight;
+                    Rectangle window = SecondScreen.BoundsAt(_gump.ScreenCoordinateX);
+                    int windowHeight = window.Height;
 
                     // The submenu is a child of _gump, so its X/Y are relative to _gump.
                     // Clamp against the parent menu's absolute on-screen position instead
@@ -667,13 +667,15 @@ namespace ClassicUO.Game.UI.Controls
 
                     // Open to the right by default, but flip to the left of the parent
                     // menu if the submenu would run off the right edge of the window.
-                    if (parentScreenX + Width + _subMenu.MenuWidth > windowWidth && parentScreenX - _subMenu.MenuWidth >= 0)
+                    if (parentScreenX + Width + _subMenu.MenuWidth > window.Right && parentScreenX - _subMenu.MenuWidth >= window.X)
                     {
                         _subMenu.X = -_subMenu.MenuWidth;
                     }
                     else
                     {
-                        _subMenu.X = Width;
+                        // With room on neither side it lies over the parent menu
+                        int rightmost = window.Right - _subMenu.MenuWidth - parentScreenX;
+                        _subMenu.X = Math.Min(Width, Math.Max(window.X - parentScreenX, rightmost));
                     }
 
                     // Keep the submenu inside the window vertically.

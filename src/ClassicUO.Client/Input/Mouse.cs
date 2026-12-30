@@ -1,5 +1,6 @@
 ﻿// SPDX-License-Identifier: BSD-2-Clause
 
+using ClassicUO.Game.UI;
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -184,6 +185,12 @@ namespace ClassicUO.Input
 
         public static bool MouseInWindow { get; set; }
 
+        /// <summary>
+        /// Whether the cursor is over the window beside the game's, so that <see cref="Position"/> lies on the
+        /// <see cref="SecondScreen"/>
+        /// </summary>
+        public static bool IsInOtherWindow { get; private set; }
+
         public static int ControllerSensitivity { get; set; } = 10;
 
         private static bool _isWarpingMouse = false;
@@ -232,6 +239,26 @@ namespace ClassicUO.Input
         }
 
         /// <summary>
+        /// Says which window the cursor is over. A click in one and a click in the other are no double click.
+        /// </summary>
+        /// <param name="isInOther">Whether it is the window beside the game's</param>
+        public static void SetWindow(bool isInOther)
+        {
+            if (IsInOtherWindow == isInOther)
+                return;
+
+            IsInOtherWindow = isInOther;
+            LastLeftButtonClickTime = LastMidButtonClickTime = LastRightButtonClickTime = 0;
+        }
+
+        /// <summary>Takes the cursor off the window beside the game's, so that nothing there stays highlighted</summary>
+        public static void LeaveOtherWindow()
+        {
+            if (IsInOtherWindow && !IsDragging)
+                SetPositionFromEvent(-1, -1);
+        }
+
+        /// <summary>
         /// Per-frame update. Re-syncs SDL's authoritative cursor state when <paramref name="resyncPosition"/>
         /// is set (button/wheel events, cursor re-entry) or while the cursor is outside the window (no motion
         /// events arrive there), and applies the gamepad right-stick mouse warp, gated on a connected pad.
@@ -244,9 +271,9 @@ namespace ClassicUO.Input
             Point previous = Position;
             bool changed = false;
 
-            if (resyncPosition || !MouseInWindow)
+            if (resyncPosition || !MouseInWindow && !IsInOtherWindow)
             {
-                if (!MouseInWindow)
+                if (!MouseInWindow && !IsInOtherWindow)
                 {
                     if (!_windowPositionCached)
                     {
@@ -299,9 +326,17 @@ namespace ClassicUO.Input
         /// </summary>
         private static void FinalizePosition(in Point previous)
         {
-            Position.X = (int)(((double)_sdlPosition.X * Client.Game.GraphicManager.PreferredBackBufferWidth / Client.Game.Window.ClientBounds.Width) / Client.Game.RenderScale);
+            if (IsInOtherWindow)
+            {
+                Position.X = SecondScreen.LEFT + _sdlPosition.X;
+                Position.Y = _sdlPosition.Y;
+            }
+            else
+            {
+                Position.X = (int)(((double)_sdlPosition.X * Client.Game.GraphicManager.PreferredBackBufferWidth / Client.Game.Window.ClientBounds.Width) / Client.Game.RenderScale);
 
-            Position.Y = (int)(((double)_sdlPosition.Y * Client.Game.GraphicManager.PreferredBackBufferHeight / Client.Game.Window.ClientBounds.Height) / Client.Game.RenderScale);
+                Position.Y = (int)(((double)_sdlPosition.Y * Client.Game.GraphicManager.PreferredBackBufferHeight / Client.Game.Window.ClientBounds.Height) / Client.Game.RenderScale);
+            }
 
             IsDragging = LButtonPressed || RButtonPressed || MButtonPressed;
 
