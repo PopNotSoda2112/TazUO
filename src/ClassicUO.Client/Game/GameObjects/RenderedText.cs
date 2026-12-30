@@ -29,17 +29,15 @@ namespace ClassicUO.Game
         CropTexture = 0x0200
     }
 
+    /// <summary>
+    /// Text drawn once to its own texture. The creator owns it and releases it with <see cref="Destroy"/>.
+    /// </summary>
+    /// <remarks>
+    /// Instances must not be pooled: controls can be disposed more than once and keep their reference, so a
+    /// repeated <see cref="Destroy"/> would blank whichever control had been given the instance since.
+    /// </remarks>
     public sealed class RenderedText
     {
-        private static readonly QueuedPool<RenderedText> _pool = new QueuedPool<RenderedText>(
-            3000,
-            r =>
-            {
-                r.IsDestroyed = false;
-                r.Links.Clear();
-            }
-        );
-
         private static PixelPicker _picker = new(false);
         private byte _font;
 
@@ -174,14 +172,7 @@ namespace ClassicUO.Game
         {
             text ??= string.Empty;
 
-            RenderedText r;
-
-            if(_pool == null)
-                r = new RenderedText();
-            else
-                r = _pool.GetOne();
-
-            r ??= new RenderedText();
+            var r = new RenderedText();
 
             r.Hue = hue;
             r.Font = font;
@@ -763,6 +754,9 @@ namespace ClassicUO.Game
             }
         }
 
+        /// <summary>
+        /// Releases the texture; safe to call repeatedly
+        /// </summary>
         public void Destroy()
         {
             if (IsDestroyed)
@@ -776,8 +770,6 @@ namespace ClassicUO.Game
             {
                 Texture.Dispose();
             }
-
-            _pool.ReturnOne(this);
         }
     }
 }
