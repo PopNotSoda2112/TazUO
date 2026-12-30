@@ -110,6 +110,9 @@ namespace ClassicUO.Game
         /// <summary>The places the character has discovered</summary>
         public MapPlaces MapPlaces { get; } = new();
 
+        /// <summary>What the server marks on the world map by itself</summary>
+        public MapMarks MapMarks { get; } = new();
+
         /// <summary>Where the player is heading</summary>
         public MapWaypoint Waypoint { get; }
         public DurabilityManager DurabilityManager { get; }
@@ -1140,6 +1143,7 @@ namespace ClassicUO.Game
             OPL.Clear();
             TransmogrifyLooks.Clear();
             MapPlaces.Clear();
+            MapMarks.Clear();
             DurabilityManager?.Clear();
             WMapManager.Clear();
             HouseManager?.Clear();

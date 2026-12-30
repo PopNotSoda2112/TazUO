@@ -164,6 +164,8 @@ public partial class WorldMapGump
                 Select(null);
         }
 
+        UpdateMarks();
+
         // The card has a button for the waypoint, which can also change without it
         if (_waypointVersion != World.Waypoint.Version)
         {
@@ -191,6 +193,7 @@ public partial class WorldMapGump
 
         DrawDiscoveredPlaces(batcher, area);
         DrawUserMarkers(batcher, area);
+        DrawMarks(batcher, area);
         DrawWaypoint(batcher, area);
         DrawSelection(batcher, area);
 
@@ -226,7 +229,7 @@ public partial class WorldMapGump
                     continue;
 
                 batcher.Draw(icon, corner, hue);
-                _hits.Add(new MapHit(corner, place, i, null));
+                _hits.Add(new MapHit(corner, place, i, null, null));
                 AddName(place.Label, corner, isKnown);
             }
         }
@@ -243,7 +246,7 @@ public partial class WorldMapGump
                 continue;
 
             MapPlaceIcons.DrawMarker(batcher, marker, corner);
-            _hits.Add(new MapHit(corner, null, 0, marker));
+            _hits.Add(new MapHit(corner, null, 0, marker, null));
 
             if (!string.IsNullOrEmpty(marker.Name))
                 AddName(marker.Name, corner, true);

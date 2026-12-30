@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using ClassicUO.Game.Managers.MapEditing;
 using ClassicUO.IO;
+using Microsoft.Xna.Framework;
 
 namespace ClassicUO.Network;
 
@@ -163,6 +164,42 @@ internal static class EnhancedOutgoingPackets
         const ushort MAP_PLACES_REQUEST = 0xFE09;
 
         StackDataWriter writer = StartExtendedCommand(MAP_PLACES_REQUEST, 0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    /// <summary>Asks our server to show the party something on their world maps, or to stop showing it</summary>
+    /// <param name="socket">The connection</param>
+    /// <param name="isShown">Whether to show it</param>
+    /// <param name="markId">The number of one of the server's own marks, whose place and name it knows, or 0 for a spot</param>
+    /// <param name="spot">Where the spot is</param>
+    /// <param name="map">The number of its map</param>
+    /// <param name="name">What to call it; only the first 60 characters are sent</param>
+    public static void Send_MapShowToParty(
+        this AsyncNetClient socket,
+        bool isShown,
+        int markId,
+        Point spot,
+        byte map,
+        string name
+    )
+    {
+        const ushort MAP_SHOW_TO_PARTY = 0xFE0A;
+        const int FIXED_LENGTH = 1 + 4 + 1 + 2 + 2 + 1;
+        const int MAX_NAME = 60;
+
+        if (name.Length > MAX_NAME)
+            name = name[..MAX_NAME];
+
+        StackDataWriter writer = StartExtendedCommand(MAP_SHOW_TO_PARTY, FIXED_LENGTH + name.Length * 2);
+        writer.WriteBool(isShown);
+        writer.WriteInt32BE(markId);
+        writer.WriteUInt8(map);
+        writer.WriteUInt16BE((ushort)spot.X);
+        writer.WriteUInt16BE((ushort)spot.Y);
+        writer.WriteUInt8((byte)name.Length);
+        writer.WriteUnicodeBE(name, name.Length);
 
         socket.Send(writer.BufferWritten);
         writer.Dispose();

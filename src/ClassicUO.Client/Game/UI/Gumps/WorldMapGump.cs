@@ -2333,7 +2333,8 @@ public partial class WorldMapGump : ResizableGump
             }
         }
 
-        if (_showCorpse && World.WMapManager._corpse != null)
+        // Our server marks the player's bodies itself, for as long as there is something in them
+        if (_showCorpse && !World.MapMarks.IsSupported && World.WMapManager._corpse != null)
         {
             DrawWMEntity
                 (

@@ -46,7 +46,7 @@ internal sealed class MapDetailsCard : MapOverlay
         int y = PADDING;
         AddText(target.Name, TITLE_SIZE, Color.Gold, WIDTH - PADDING - CLOSE_SPACE, ref y);
         AddText(target.DescribeKind(), TEXT_SIZE, Color.White, WIDTH - PADDING * 2, ref y);
-        AddText(target.Marker?.Note ?? string.Empty, TEXT_SIZE, Color.Wheat, WIDTH - PADDING * 2, ref y);
+        AddText(target.Marker?.Note ?? target.Mark?.Note ?? string.Empty, TEXT_SIZE, Color.Wheat, WIDTH - PADDING * 2, ref y);
         AddText(map.DescribePosition(target), TEXT_SIZE, Color.LightGray, WIDTH - PADDING * 2, ref y);
         _way = AddText(map.DescribeWayTo(target), TEXT_SIZE, Color.LightGray, WIDTH - PADDING * 2, ref y);
 

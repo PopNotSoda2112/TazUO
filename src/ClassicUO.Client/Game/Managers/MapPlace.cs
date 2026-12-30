@@ -20,7 +20,7 @@ public enum MapPlaceKind : byte
     Unknown = 255
 }
 
-/// <summary>The groups of places that the world map's filters switch. Saved in profiles by number.</summary>
+/// <summary>The groups of places and marks that the world map's filters switch. Saved in profiles by number.</summary>
 [Flags]
 public enum MapFilters
 {
@@ -32,7 +32,12 @@ public enum MapFilters
     Services = 16,
     Travel = 32,
     Unexplored = 64,
-    All = Towns | Dungeons | Caves | Sights | Services | Travel | Unexplored
+    Homes = 128,
+    Bodies = 256,
+    Quests = 512,
+    Treasure = 1024,
+    Party = 2048,
+    All = Towns | Dungeons | Caves | Sights | Services | Travel | Unexplored | Homes | Bodies | Quests | Treasure | Party
 }
 
 /// <summary>One spot of a place</summary>

@@ -70,7 +70,7 @@ internal sealed class MapSearchPanel : MapDropPanel
     /// <summary>Reads typed coordinates again, as they are on the map that is shown</summary>
     public void OnMapChanged()
     {
-        if (_results is [{ Place: null, Marker: null }, ..])
+        if (_results is [{ Place: null, Marker: null, Mark: null }, ..])
             Refresh();
     }
 

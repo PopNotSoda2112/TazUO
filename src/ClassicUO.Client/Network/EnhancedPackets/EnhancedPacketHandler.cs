@@ -33,6 +33,7 @@ public class EnhancedPacketHandler
         Handler.Add(EnhancedPacketType.MapEditorState, MapEditorState);
         Handler.Add(EnhancedPacketType.PaperMapLand, PaperMapLand);
         Handler.Add(EnhancedPacketType.MapPlaces, MapPlaces);
+        Handler.Add(EnhancedPacketType.MapMarks, MapMarks);
     }
 
     /// <summary>
@@ -126,6 +127,8 @@ public class EnhancedPacketHandler
         foreach (MapPlace place in world.MapPlaces.Read(ref p))
             MapDiscoveryBanner.Show(world, place);
     }
+
+    private static void MapMarks(World world, ref StackDataReader p, int version) => world.MapMarks.Read(ref p);
 
     private readonly Dictionary<ushort, EnhancedOnPacketBufferReader> _handlers = new();
     public delegate void EnhancedOnPacketBufferReader(World world, ref StackDataReader p, int version);
