@@ -837,6 +837,11 @@ internal static class GumpHelpers
                 if (gparams.Count >= 3)
                     gump.Add(new GumpPic(gparams));
             }
+            else if (string.Equals(entry, ServerSearchBox.COMMAND, StringComparison.OrdinalIgnoreCase))
+            {
+                if (ServerSearchBox.Create(gparams, lines) is { } searchBox)
+                    gump.Add(searchBox, page);
+            }
             else if (string.Equals(entry, "scrollarea", StringComparison.OrdinalIgnoreCase))
             {
                 CloseScrollArea(gump, ref scrollArea, scrollAreaStart);
