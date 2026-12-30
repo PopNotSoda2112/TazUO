@@ -21,5 +21,8 @@ public enum EnhancedPacketType : ushort
     MapEditorState = 0x4648,
 
     /// <summary>Also our own: the land that a paper map about to open belongs to</summary>
-    PaperMapLand = 0x4649
+    PaperMapLand = 0x4649,
+
+    /// <summary>Also our own: places the character has discovered, for the world map</summary>
+    MapPlaces = 0x464A
 }
