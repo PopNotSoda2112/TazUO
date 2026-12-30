@@ -14,7 +14,7 @@ public class PaperMapViewTests
     {
         var view = new PaperMapView(300, 200, false);
 
-        (view.Width, view.Height, view.Scale, view.Rotation).Should().Be((300, 200, 1f, 0f));
+        (view.Width, view.Height, view.Scale).Should().Be((300, 200, 1f));
         view.ToWindow(12, 34).Should().Be(new Point(12, 34));
         view.TryToMap(12, 34, out Point point).Should().BeTrue();
         point.Should().Be(new Point(12, 34));

@@ -18,5 +18,8 @@ public enum EnhancedPacketType : ushort
     MapBlock = 0x4647,
 
     /// <summary>Also our own: how things stand with the world editor, after each of its requests</summary>
-    MapEditorState = 0x4648
+    MapEditorState = 0x4648,
+
+    /// <summary>Also our own: the land that a paper map about to open belongs to</summary>
+    PaperMapLand = 0x4649
 }

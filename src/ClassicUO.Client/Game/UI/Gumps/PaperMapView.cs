@@ -49,9 +49,6 @@ namespace ClassicUO.Game.UI.Gumps
         /// <summary>Height the map takes up in the window</summary>
         public int Height { get; }
 
-        /// <summary>The angle the picture is drawn at, in radians</summary>
-        public float Rotation => IsTurned ? MathHelper.PiOver4 : 0f;
-
         /// <summary>From a point on the map to its place in the window</summary>
         public Point ToWindow(int mapX, int mapY)
         {
@@ -67,28 +64,33 @@ namespace ClassicUO.Game.UI.Gumps
             );
         }
 
+        /// <summary>From a place in the window to where that is on the map, beyond its edges in a turned map's corners</summary>
+        public Vector2 ToMap(float windowX, float windowY)
+        {
+            if (!IsTurned)
+                return new Vector2(windowX, windowY);
+
+            float offsetX = (windowX - Width / 2f) / Scale;
+            float offsetY = (windowY - Height / 2f) / Scale;
+
+            return new Vector2(
+                (offsetX + offsetY) * _diagonal + MapWidth / 2f,
+                (offsetY - offsetX) * _diagonal + MapHeight / 2f
+            );
+        }
+
         /// <summary>From a place in the window to the point on the map</summary>
-        /// <returns>False in the empty corners around a turned map</returns>
+        /// <returns>False in the corners around a turned map, where the server takes no pins</returns>
         public bool TryToMap(int windowX, int windowY, out Point point)
         {
-            float mapX = windowX;
-            float mapY = windowY;
-
-            if (IsTurned)
-            {
-                float offsetX = (windowX - Width / 2f) / Scale;
-                float offsetY = (windowY - Height / 2f) / Scale;
-
-                mapX = (offsetX + offsetY) * _diagonal + MapWidth / 2f;
-                mapY = (offsetY - offsetX) * _diagonal + MapHeight / 2f;
-            }
+            Vector2 place = ToMap(windowX, windowY);
 
             point = new Point(
-                Math.Clamp((int)Math.Round(mapX), 0, Math.Max(0, MapWidth - 1)),
-                Math.Clamp((int)Math.Round(mapY), 0, Math.Max(0, MapHeight - 1))
+                Math.Clamp((int)Math.Round(place.X), 0, Math.Max(0, MapWidth - 1)),
+                Math.Clamp((int)Math.Round(place.Y), 0, Math.Max(0, MapHeight - 1))
             );
 
-            return mapX >= 0 && mapX < MapWidth && mapY >= 0 && mapY < MapHeight;
+            return place.X >= 0 && place.X < MapWidth && place.Y >= 0 && place.Y < MapHeight;
         }
     }
 }
