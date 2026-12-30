@@ -24,6 +24,7 @@ public partial class WorldMapGump
     private const int PANEL_X = 8;
     private const int PANEL_Y = 42;
     private const int PANEL_BOTTOM = 20;
+    private const int BUTTON_STEP = MapDropPanel.BUTTON_SIZE + 4;
 
     private readonly MapLabels _labels = new();
     private readonly List<(string Name, Point Foot)> _pendingLabels = [];
@@ -32,7 +33,11 @@ public partial class WorldMapGump
     private Point _hoverFoot;
     private string _hoverLabel = string.Empty;
     private MapFilterPanel? _filterPanel;
+    private MapSearchPanel? _searchPanel;
+    private MapToolButton? _backButton;
     private bool _replacedFilesDropped;
+    private int _placesVersion;
+    private int _waypointVersion;
 
     /// <summary>The filters that are switched off</summary>
     internal static MapFilters HiddenPlaces
@@ -99,15 +104,46 @@ public partial class WorldMapGump
     private static void DropReplacedFiles() =>
         _markerFiles.RemoveAll(static file => file.Name.StartsWith(REPLACED_FILES, StringComparison.OrdinalIgnoreCase));
 
-    private void BuildFilterPanel()
+    private void BuildTools()
     {
-        bool isOpen = _filterPanel?.IsOpen ?? false;
+        bool hadFilters = _filterPanel?.IsOpen ?? false;
         _filterPanel?.Dispose();
-        Add(_filterPanel = new MapFilterPanel(this, PANEL_Y, isOpen) { X = PANEL_X, IsVisible = World.MapPlaces.IsSupported });
-        LayOutFilterPanel();
+        _searchPanel?.Dispose();
+        _backButton?.Dispose();
+
+        // The search and the way back stay clickable beside an open list, as each panel's list is beside its button
+        Add(_filterPanel = new MapFilterPanel(this, PANEL_Y) { X = PANEL_X, IsVisible = World.MapPlaces.IsSupported });
+        Add(_searchPanel = new MapSearchPanel(this, PANEL_Y + BUTTON_STEP) { X = PANEL_X });
+        Add(_backButton = new MapToolButton(MapDropPanel.BUTTON_SIZE, MapPlaceIcons.Me, GoBackToPlayer)
+        {
+            X = PANEL_X,
+            Y = PANEL_Y + BUTTON_STEP * 2,
+            IsVisible = false
+        });
+        _backButton.SetTooltip(TazLang.Get("map_back_tooltip"));
+
+        _filterPanel.Opened += () => _searchPanel?.SetOpen(false);
+        _searchPanel.Opened += () => _filterPanel?.SetOpen(false);
+        _filterPanel.SetOpen(hadFilters);
+        LayOutTools();
     }
 
-    private void LayOutFilterPanel() => _filterPanel?.FitInto(Height - PANEL_BOTTOM, PANEL_X);
+    private void LayOutTools()
+    {
+        int bottom = Height - PANEL_BOTTOM;
+
+        if (_card is { IsDisposed: false })
+        {
+            _card.X = Math.Max(PANEL_X, Width - MapDetailsCard.WIDTH - PANEL_X);
+            _card.Y = Math.Max(PANEL_X, bottom - _card.Height);
+
+            if (_card.X < PANEL_X + MapDropPanel.BUTTON_SIZE + _searchPanel?.OpenWidth)
+                bottom = _card.Y - PANEL_X;
+        }
+
+        _filterPanel?.FitInto(bottom, PANEL_X);
+        _searchPanel?.FitInto(bottom, PANEL_X);
+    }
 
     private void UpdatePlaces()
     {
@@ -115,6 +151,27 @@ public partial class WorldMapGump
 
         if (_filterPanel != null)
             _filterPanel.IsVisible = isSupported;
+
+        if (_backButton != null)
+            _backButton.IsVisible = _freeView || (following != null && following != World.Player);
+
+        // A hint that was selected may be a place by now
+        if (_placesVersion != World.MapPlaces.Version)
+        {
+            _placesVersion = World.MapPlaces.Version;
+
+            if (_card?.Target.Place != null)
+                Select(null);
+        }
+
+        // The card has a button for the waypoint, which can also change without it
+        if (_waypointVersion != World.Waypoint.Version)
+        {
+            _waypointVersion = World.Waypoint.Version;
+
+            if (_card != null)
+                Select(_card.Target);
+        }
 
         // The server's answer may come after the files were read
         if (isSupported && !_replacedFilesDropped && _mapMarkersLoaded)
@@ -130,9 +187,12 @@ public partial class WorldMapGump
         _labels.Begin();
         _hoveredNames.Clear();
         _pendingLabels.Clear();
+        _hits.Clear();
 
         DrawDiscoveredPlaces(batcher, area);
         DrawUserMarkers(batcher, area);
+        DrawWaypoint(batcher, area);
+        DrawSelection(batcher, area);
 
         // What was drawn last lies on top, so its name goes first
         for (int i = _pendingLabels.Count - 1; i >= 0; i--)
@@ -158,12 +218,15 @@ public partial class WorldMapGump
             bool isKnown = place.Kind != MapPlaceKind.Unknown;
             Vector3 hue = ShaderHueTranslator.GetHueVector(0, false, isKnown ? 1f : HINT_ALPHA);
 
-            foreach (MapPlaceSpot spot in place.Spots)
+            for (int i = 0; i < place.Spots.Length; i++)
             {
+                MapPlaceSpot spot = place.Spots[i];
+
                 if (spot.Map != _map.Index || !TryPlaceIcon(spot.X, spot.Y, area, out Vector2 corner))
                     continue;
 
                 batcher.Draw(icon, corner, hue);
+                _hits.Add(new MapHit(corner, place, i, null));
                 AddName(place.Label, corner, isKnown);
             }
         }
@@ -179,17 +242,8 @@ public partial class WorldMapGump
             if (marker.MapId != _map.Index || !TryPlaceIcon(marker.X, marker.Y, area, out Vector2 corner))
                 continue;
 
-            if (marker.MarkerIcon is { IsDisposed: false } chosen)
-            {
-                var offset = new Vector2((MapPlaceIcons.SIZE - chosen.Width) >> 1, (MapPlaceIcons.SIZE - chosen.Height) >> 1);
-                batcher.Draw(chosen, corner + offset, ShaderHueTranslator.GetHueVector(0));
-            }
-            else
-            {
-                Color color = marker.Color == Color.Transparent ? Color.Gold : marker.Color;
-                batcher.Draw(MapPlaceIcons.MarkerDisc, corner, null, color, 0f, Vector2.One, 0f);
-                batcher.Draw(MapPlaceIcons.MarkerFlag, corner, ShaderHueTranslator.GetHueVector(0));
-            }
+            MapPlaceIcons.DrawMarker(batcher, marker, corner);
+            _hits.Add(new MapHit(corner, null, 0, marker));
 
             if (!string.IsNullOrEmpty(marker.Name))
                 AddName(marker.Name, corner, true);
@@ -215,7 +269,7 @@ public partial class WorldMapGump
 
         Point mouse = Mouse.Position;
 
-        if (UIManager.MouseOverControl == this && !_hoveredNames.Contains(name)
+        if (IsMouseOnMap && !_hoveredNames.Contains(name)
             && mouse.X >= corner.X && mouse.X < corner.X + MapPlaceIcons.SIZE
             && mouse.Y >= corner.Y && mouse.Y < corner.Y + MapPlaceIcons.SIZE)
         {

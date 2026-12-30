@@ -111,7 +111,7 @@ public sealed class MapPlaces
         var spots = new MapPlaceSpot[p.ReadUInt8()];
 
         for (int i = 0; i < spots.Length; i++)
-            spots[i] = new MapPlaceSpot(p.ReadUInt8(), p.ReadUInt16BE(), p.ReadUInt16BE());
+            spots[i] = new MapPlaceSpot(p.ReadUInt8(), p.ReadUInt16BE(), p.ReadUInt16BE(), p.ReadASCII(p.ReadUInt8()));
 
         string label = kind == MapPlaceKind.Unknown
             ? TazLang.Get("map_place_unknown")

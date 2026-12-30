@@ -438,17 +438,26 @@ public sealed class MarkersManagerWindow : MyraControl
 
     private void EditMarker(WMapMarkerFile file, WMapMarker marker, int realIdx)
     {
-        UIManager.GetGump<UserMarkersGump>()?.Dispose();
-
-        var editGump = new UserMarkersGump(_world, marker.X, marker.Y, file.Markers, marker.ColorName, marker.MarkerIconName, true, realIdx);
-        editGump.EditEnd += (_, _) =>
+        MapMarkerWindow.Show(TazLang.Get("map_marker_edit"), marker, edited =>
         {
-            // Editing swaps in a new marker instance at realIdx, so drop the stale reference
-            // from the selection set to keep the bulk selection count accurate.
+            if (realIdx >= file.Markers.Count || file.Markers[realIdx] != marker)
+                return false;
+
+            // The selection holds the marker that is replaced
+            file.Markers[realIdx] = edited;
+
+            if (!SaveFile(file))
+            {
+                file.Markers[realIdx] = marker;
+
+                return false;
+            }
+
             _selected.Remove(marker);
-            SaveFile(file);
             RebuildCurrentTab();
-        };
+
+            return true;
+        });
     }
 
     private void RemoveMarker(WMapMarkerFile file, WMapMarker marker)
@@ -473,21 +482,24 @@ public sealed class MarkersManagerWindow : MyraControl
     /// in-memory <see cref="WMapMarkerFile.Markers"/> list is the same reference the world map
     /// draws from, the map reflects the change immediately without a reload.
     /// </summary>
-    private void SaveFile(WMapMarkerFile file)
+    /// <returns>Whether it was saved.</returns>
+    private bool SaveFile(WMapMarkerFile file)
     {
         if (!file.IsEditable || string.IsNullOrEmpty(file.FullPath))
-            return;
+            return false;
 
         try
         {
-            using var writer = new StreamWriter(file.FullPath, false);
-            foreach (WMapMarker m in file.Markers)
-                writer.WriteLine(MarkerToCsvLine(m));
+            MapMarkerLine.WriteFile(file.FullPath, file.Markers.Select(MapMarkerLine.Write));
+
+            return true;
         }
         catch (Exception e)
         {
             Log.Error($"Error saving markers to {file.FullPath}: {e}");
             GameActions.Print(_world, "Failed to save markers", 32);
+
+            return false;
         }
     }
 }

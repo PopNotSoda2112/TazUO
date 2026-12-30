@@ -493,6 +493,10 @@ namespace ClassicUO.Configuration
         public bool WorldMapShowMultis { get; set => SetProperty(ref field, value); } = true;
         public string WorldMapHiddenMarkerFiles { get; set => SetProperty(ref field, value); } = string.Empty;
         public MapFilters WorldMapHiddenPlaces { get; set => SetProperty(ref field, value); } = MapFilters.None;
+        public int WorldMapWaypointMap { get; set => SetProperty(ref field, value); } = -1;
+        public int WorldMapWaypointX { get; set => SetProperty(ref field, value); }
+        public int WorldMapWaypointY { get; set => SetProperty(ref field, value); }
+        public string WorldMapWaypointName { get; set => SetProperty(ref field, value); } = string.Empty;
         public string WorldMapHiddenZoneFiles { get; set => SetProperty(ref field, value); } = string.Empty;
         public bool WorldMapShowGridIfZoomed { get; set => SetProperty(ref field, value); } = true;
         public bool WorldMapAllowPositionalTarget { get; set => SetProperty(ref field, value); } = true;

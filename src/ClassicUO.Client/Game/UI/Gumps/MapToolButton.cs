@@ -4,19 +4,23 @@ using ClassicUO.Game.UI.Controls;
 using ClassicUO.Input;
 using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 
 namespace ClassicUO.Game.UI.Gumps;
 
-/// <summary>The button on the world map that opens its filters</summary>
-internal sealed class MapFilterButton : Control
+/// <summary>A button with a picture on the world map</summary>
+internal sealed class MapToolButton : Control
 {
+    private readonly Texture2D _icon;
     private readonly Action _onClick;
 
     /// <summary>Makes a square button</summary>
     /// <param name="size">Its width and height</param>
+    /// <param name="icon">Its picture, which stays the caller's</param>
     /// <param name="onClick">What a click does</param>
-    public MapFilterButton(int size, Action onClick)
+    public MapToolButton(int size, Texture2D icon, Action onClick)
     {
+        _icon = icon;
         _onClick = onClick;
         Width = Height = size;
         AcceptMouseInput = true;
@@ -39,7 +43,7 @@ internal sealed class MapFilterButton : Control
         batcher.Draw(SolidColorTextureCache.GetTexture(background), new Rectangle(x, y, Width, Height),
             ShaderHueTranslator.GetHueVector(0, false, 0.75f));
 
-        batcher.Draw(MapPlaceIcons.Filters, new Vector2(x + 2, y + 2), ShaderHueTranslator.GetHueVector(0));
+        batcher.Draw(_icon, new Vector2(x + 2, y + 2), ShaderHueTranslator.GetHueVector(0));
 
         return base.Draw(batcher, x, y);
     }

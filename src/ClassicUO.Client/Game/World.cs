@@ -35,6 +35,7 @@ namespace ClassicUO.Game
         {
             Instance = this;
             WMapManager = new WorldMapEntityManager(this);
+            Waypoint = new MapWaypoint(this);
             CorpseManager = new CorpseManager(this);
             Party = new PartyManager(this);
             HouseManager = new HouseManager(this);
@@ -108,6 +109,9 @@ namespace ClassicUO.Game
 
         /// <summary>The places the character has discovered</summary>
         public MapPlaces MapPlaces { get; } = new();
+
+        /// <summary>Where the player is heading</summary>
+        public MapWaypoint Waypoint { get; }
         public DurabilityManager DurabilityManager { get; }
 
         public CorpseManager CorpseManager { get; }
@@ -645,6 +649,7 @@ namespace ClassicUO.Game
                 _effectManager.Update();
                 WorldTextManager.Update();
                 WMapManager.RemoveUnupdatedWEntity();
+                Waypoint.Update();
             }
         }
 
