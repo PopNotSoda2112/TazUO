@@ -23,6 +23,23 @@ namespace ClassicUO.Assets
 
         public bool HasFacet(int map) => map >= 0 && map < _facets.Length && _facets[map] != null;
 
+        /// <summary>Reads how many tiles a facet's picture covers</summary>
+        /// <returns>False when there is no picture of that facet</returns>
+        public bool TryGetFacetSize(int facet, out int width, out int height)
+        {
+            width = height = 0;
+
+            if (!HasFacet(facet))
+                return false;
+
+            UOFileMul file = _facets[facet];
+            file.Seek(0, SeekOrigin.Begin);
+            width = file.ReadUInt16();
+            height = file.ReadUInt16();
+
+            return width > 0 && height > 0;
+        }
+
         public override void Load()
         {
             string path = FileManager.GetUOFilePath("Multimap.rle");

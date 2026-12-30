@@ -23,6 +23,7 @@ namespace ClassicUO.Game.UI.Gumps
         private Texture2D _mapTexture;
         private ResizePic mapGump;
         private readonly PaperMapView _view;
+        private readonly GumpPic _north;
 
         private uint _pinTimer;
 
@@ -142,11 +143,14 @@ namespace ClassicUO.Game.UI.Gumps
             menu.ContextMenu.Add(new ContextMenuItemEntry("Close", () => { Dispose(); }));
             menu.CanCloseWithRightClick = false;
 
-            // North is the upper right corner of a turned map, which is empty
-            Add(_view.IsTurned ? new GumpPic(width - 30, 41, 0x0139D, 0) : new GumpPic(width - 20, height - 20, 0x0139D, 0));
+            // North is the upper right corner of a turned map
+            Add(_north = _view.IsTurned ? new GumpPic(width - 30, 41, 0x0139D, 0) : new GumpPic(width - 20, height - 20, 0x0139D, 0));
             Add(menu);
         }
 
+
+        /// <summary>Where the map's points lie in the window</summary>
+        public PaperMapView View => _view;
 
         public int PlotState { get; private set; }
 
@@ -327,18 +331,11 @@ namespace ClassicUO.Game.UI.Gumps
 
             if (_mapTexture != null)
             {
-                batcher.Draw
-                (
-                    _mapTexture,
-                    new Vector2(x + _hit.X + _hit.Width / 2f, y + _hit.Y + _hit.Height / 2f),
-                    null,
-                    hueVector,
-                    _view.Rotation,
-                    new Vector2(_mapTexture.Width / 2f, _mapTexture.Height / 2f),
-                    new Vector2(_view.Scale * _view.MapWidth / _mapTexture.Width, _view.Scale * _view.MapHeight / _mapTexture.Height),
-                    SpriteEffects.None,
-                    0f
-                );
+                batcher.Draw(_mapTexture, new Rectangle(x + _hit.X, y + _hit.Y, _hit.Width, _hit.Height), hueVector);
+
+                // The picture of a turned map fills the corner it lies in
+                if (_view.IsTurned)
+                    _north.Draw(batcher, x + _north.X, y + _north.Y);
             }
 
             Texture2D texture = SolidColorTextureCache.GetTexture(Color.White);
