@@ -150,7 +150,6 @@ namespace ClassicUO.Game.UI.Gumps.CharCreation
                                      //s.Index != 26 && // MagicResist
                                      s.Index != 47 && // Stealth
                                      s.Index != 48 && // RemoveTrap
-                                     s.Index != 54 && // Spellweaving
                                      (character.Race == RaceType.GARGOYLE || s.Index != 57) // Throwing for gargoyle only
                                  )
                           .Where(s =>
