@@ -131,6 +131,17 @@ internal static class EnhancedOutgoingPackets
         writer.Dispose();
     }
 
+    /// <summary>Tells our server that this client can show scrolling lists in server gumps ("scrollarea")</summary>
+    public static void Send_ScrollingListsSupport(this AsyncNetClient socket)
+    {
+        const ushort SCROLLING_LISTS = 0xFE07;
+
+        StackDataWriter writer = StartExtendedCommand(SCROLLING_LISTS, 0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
     /// <summary>Asks our server's world editor to change the map. It makes every change or none.</summary>
     /// <param name="socket">The connection</param>
     /// <param name="map">The map's number</param>

@@ -523,6 +523,9 @@ namespace ClassicUO.Game.UI.Controls
     /// </summary>
     internal void CleanUpDisposedChildren()
     {
+        if (!HasDisposedChild())
+            return;
+
         bool childRemoved = false;
 
         foreach (IGui child in Children.ToArray())
@@ -536,6 +539,23 @@ namespace ClassicUO.Game.UI.Controls
 
         if (childRemoved)
             OnChildRemoved();
+    }
+
+    /// <summary>Runs for every control every frame, so the snapshot is only taken when there is something to remove</summary>
+    private bool HasDisposedChild()
+    {
+        int count = Children.Count;
+
+        for (int i = 0; i < count; i++)
+        {
+            if (i >= Children.Count)
+                break;
+
+            if (Children[i]?.IsDisposed == true)
+                return true;
+        }
+
+        return false;
     }
 
     private void DrawDebug(UltimaBatcher2D batcher, int x, int y)

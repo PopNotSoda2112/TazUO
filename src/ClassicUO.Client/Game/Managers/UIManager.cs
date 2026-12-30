@@ -887,6 +887,11 @@ namespace ClassicUO.Game.Managers
             }
         }
 
+        /// <summary>
+        /// Looks again for the control under the cursor, for when controls move without the cursor or the gumps changing
+        /// </summary>
+        internal static void InvalidateMouseOver() => _gumpsStructureVersion++;
+
         internal static void HandleMouseInput()
         {
             // GetMouseOverControl hit-tests every gump's whole control tree (including pixel

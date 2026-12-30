@@ -86,6 +86,16 @@ namespace ClassicUO.Game.UI.Controls
         public int ScrollMinValue => _scrollBar.MinValue;
         public int ScrollMaxValue => _scrollBar.MaxValue;
 
+        /// <summary>Pixels one notch of the mouse wheel scrolls by</summary>
+        public int ScrollStep
+        {
+            get => _scrollBar.ScrollStep;
+            set => _scrollBar.ScrollStep = value;
+        }
+
+        /// <summary>How far down the content is drawn, in pixels, which an area may let trail <see cref="ScrollValue"/></summary>
+        protected virtual int ShownScroll => _scrollBar.Value;
+
         public Rectangle ScissorRectangle;
 
         public override void PreDraw()
@@ -158,7 +168,12 @@ namespace ClassicUO.Game.UI.Controls
                         continue;
                     }
 
-                    int finalY = y + child.Y - scrollbar.Value + ScissorRectangle.Y;
+                    int finalY = y + child.Y - ShownScroll + ScissorRectangle.Y;
+
+                    if (!ShouldDraw(child, finalY - y))
+                    {
+                        continue;
+                    }
 
                     child.Draw(batcher, x + child.X, finalY);
                 }
@@ -168,6 +183,11 @@ namespace ClassicUO.Game.UI.Controls
 
             return true;
         }
+
+        /// <summary>Whether to draw a visible child</summary>
+        /// <param name="child">The child</param>
+        /// <param name="top">Where its top edge is drawn, from the top of this area</param>
+        protected virtual bool ShouldDraw(IGui child, int top) => true;
 
         public override void OnMouseWheel(MouseEventType delta)
         {
@@ -250,7 +270,7 @@ namespace ClassicUO.Game.UI.Controls
 
             for (int i = 1; i < Children.Count; i++)
             {
-                Children[i].UpdateOffset(0, -_scrollBar.Value + ScissorRectangle.Y);
+                Children[i].UpdateOffset(0, -ShownScroll + ScissorRectangle.Y);
             }
         }
     }
