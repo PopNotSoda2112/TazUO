@@ -142,6 +142,17 @@ internal static class EnhancedOutgoingPackets
         writer.Dispose();
     }
 
+    /// <summary>Tells our server that this client can show search boxes in server gumps ("searchentry")</summary>
+    public static void Send_SearchEntriesSupport(this AsyncNetClient socket)
+    {
+        const ushort SEARCH_ENTRIES = 0xFE08;
+
+        StackDataWriter writer = StartExtendedCommand(SEARCH_ENTRIES, 0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
     /// <summary>Asks our server's world editor to change the map. It makes every change or none.</summary>
     /// <param name="socket">The connection</param>
     /// <param name="map">The map's number</param>
