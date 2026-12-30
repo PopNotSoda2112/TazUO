@@ -153,6 +153,21 @@ internal static class EnhancedOutgoingPackets
         writer.Dispose();
     }
 
+    /// <summary>
+    /// Asks our server for the places the character has discovered (<see cref="EnhancedPacketType.MapPlaces"/>). It keeps
+    /// telling this client about new ones.
+    /// </summary>
+    /// <param name="socket">The connection</param>
+    public static void Send_MapPlacesRequest(this AsyncNetClient socket)
+    {
+        const ushort MAP_PLACES_REQUEST = 0xFE09;
+
+        StackDataWriter writer = StartExtendedCommand(MAP_PLACES_REQUEST, 0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
     /// <summary>Asks our server's world editor to change the map. It makes every change or none.</summary>
     /// <param name="socket">The connection</param>
     /// <param name="map">The map's number</param>

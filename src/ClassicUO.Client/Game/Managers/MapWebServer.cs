@@ -40,6 +40,9 @@ namespace ClassicUO.Game.Managers
         public List<MapPartyMember> Party { get; set; }
         public List<MapGuildMember> Guild { get; set; }
         public List<MapMarker> Markers { get; set; }
+
+        /// <summary>The places this client's character has discovered, which other viewers mustn't be shown</summary>
+        public List<MapMarker> Places { get; set; }
         public MapMobiles Mobiles { get; set; }
     }
 
@@ -740,6 +743,9 @@ namespace ClassicUO.Game.Managers
                 ? BuildMarkers(view.MapIndex)
                 : view.Markers;
 
+            // Without a snapshot of its own, a joined viewer is served the host's view, but not the host's discoveries
+            bool isOwnView = !viewer.IsHost || viewer.ClientId == LocalClientId;
+
             return new MapViewResponse
             {
                 MapIndex = view.MapIndex,
@@ -748,7 +754,7 @@ namespace ClassicUO.Game.Managers
                 Player = view.Player ?? new MapPlayer(),
                 Party = view.Party ?? new List<MapPartyMember>(),
                 Guild = view.Guild ?? new List<MapGuildMember>(),
-                Markers = markers ?? new List<MapMarker>(),
+                Markers = [.. isOwnView ? view.Places ?? [] : [], .. markers ?? []],
                 Mobiles = view.Mobiles ?? new MapMobiles
                 {
                     Enemies = new List<MapMobile>(),
@@ -913,6 +919,7 @@ namespace ClassicUO.Game.Managers
                 Party = BuildParty(world),
                 Guild = BuildGuild(world),
                 Markers = BuildMarkers(world.MapIndex),
+                Places = BuildPlaces(world),
                 Mobiles = BuildMobiles(world)
             };
         }
@@ -1023,6 +1030,37 @@ namespace ClassicUO.Game.Managers
 
             return markers;
         }
+
+        private static List<MapMarker> BuildPlaces(World world)
+        {
+            var markers = new List<MapMarker>();
+            MapFilters hidden = UI.Gumps.WorldMapGump.HiddenPlaces;
+
+            foreach (MapPlace place in world.MapPlaces.Places)
+            {
+                if ((hidden & place.Filter) != 0)
+                    continue;
+
+                foreach (MapPlaceSpot spot in place.Spots)
+                {
+                    if (spot.Map == world.MapIndex)
+                        markers.Add(new MapMarker { X = spot.X, Y = spot.Y, Name = place.Label, Color = ColorOf(place.Filter) });
+                }
+            }
+
+            return markers;
+        }
+
+        private static MapColor ColorOf(MapFilters filter) => filter switch
+        {
+            MapFilters.Towns => new MapColor { R = 230, G = 90, B = 70, A = 255 },
+            MapFilters.Dungeons => new MapColor { R = 170, G = 130, B = 220, A = 255 },
+            MapFilters.Caves => new MapColor { R = 200, G = 150, B = 90, A = 255 },
+            MapFilters.Sights => new MapColor { R = 90, G = 200, B = 120, A = 255 },
+            MapFilters.Services => new MapColor { R = 240, G = 200, B = 60, A = 255 },
+            MapFilters.Travel => new MapColor { R = 90, G = 150, B = 255, A = 255 },
+            _ => new MapColor { R = 170, G = 170, B = 170, A = 255 }
+        };
 
         private static MapMobiles BuildMobiles(World world)
         {

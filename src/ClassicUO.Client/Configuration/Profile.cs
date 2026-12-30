@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 
+using ClassicUO.Assets;
 using ClassicUO.Common.Enums;
 using ClassicUO.Configuration.Json;
 using ClassicUO.Game;
@@ -465,8 +466,9 @@ namespace ClassicUO.Configuration
 
         public int WorldMapWidth { get; set => SetProperty(ref field, value); } = 400;
         public int WorldMapHeight { get; set => SetProperty(ref field, value); } = 400;
-        public int WorldMapFont { get; set => SetProperty(ref field, value); } = 3;
         public string WorldMapTtfFont { get; set => SetProperty(ref field, value); } = string.Empty;
+        public string WorldMapLabelFont { get; set => SetProperty(ref field, value); } = EmbeddedFontNames.ALAGARD;
+        public int WorldMapLabelFontSize { get; set => SetProperty(ref field, value); } = 16;
         public int WorldMapTtfFontSize { get; set => SetProperty(ref field, value); } = 20;
         public bool WorldMapFlipMap { get; set => SetProperty(ref field, value); } = true;
         public bool WorldMapTopMost { get; set => SetProperty(ref field, value); }
@@ -490,6 +492,7 @@ namespace ClassicUO.Configuration
         public bool WorldMapShowMarkersNames { get; set => SetProperty(ref field, value); } = true;
         public bool WorldMapShowMultis { get; set => SetProperty(ref field, value); } = true;
         public string WorldMapHiddenMarkerFiles { get; set => SetProperty(ref field, value); } = string.Empty;
+        public MapFilters WorldMapHiddenPlaces { get; set => SetProperty(ref field, value); } = MapFilters.None;
         public string WorldMapHiddenZoneFiles { get; set => SetProperty(ref field, value); } = string.Empty;
         public bool WorldMapShowGridIfZoomed { get; set => SetProperty(ref field, value); } = true;
         public bool WorldMapAllowPositionalTarget { get; set => SetProperty(ref field, value); } = true;

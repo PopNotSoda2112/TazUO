@@ -105,6 +105,9 @@ namespace ClassicUO.Game
 
         /// <summary>Which items would add to the player's transmogrify wardrobe</summary>
         public TransmogrifyLooks TransmogrifyLooks { get; } = new();
+
+        /// <summary>The places the character has discovered</summary>
+        public MapPlaces MapPlaces { get; } = new();
         public DurabilityManager DurabilityManager { get; }
 
         public CorpseManager CorpseManager { get; }
@@ -1131,6 +1134,7 @@ namespace ClassicUO.Game
             CorpseManager.Clear();
             OPL.Clear();
             TransmogrifyLooks.Clear();
+            MapPlaces.Clear();
             DurabilityManager?.Clear();
             WMapManager.Clear();
             HouseManager?.Clear();

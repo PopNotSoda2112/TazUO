@@ -5,6 +5,7 @@ using ClassicUO.Game;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
+using ClassicUO.Game.UI.Gumps;
 using ClassicUO.IO;
 using ClassicUO.Network.PacketHandlers;
 using ClassicUO.Network.PacketHandlers.Helpers;
@@ -31,6 +32,7 @@ public class EnhancedPacketHandler
         Handler.Add(EnhancedPacketType.MapBlock, MapBlock);
         Handler.Add(EnhancedPacketType.MapEditorState, MapEditorState);
         Handler.Add(EnhancedPacketType.PaperMapLand, PaperMapLand);
+        Handler.Add(EnhancedPacketType.MapPlaces, MapPlaces);
     }
 
     /// <summary>
@@ -118,6 +120,12 @@ public class EnhancedPacketHandler
     private static void MapEditorState(World world, ref StackDataReader p, int version) => world.MapEditor.ReadState(ref p);
 
     private static void PaperMapLand(World world, ref StackDataReader p, int version) => DisplayMap.ReadLand(ref p);
+
+    private static void MapPlaces(World world, ref StackDataReader p, int version)
+    {
+        foreach (MapPlace place in world.MapPlaces.Read(ref p))
+            MapDiscoveryBanner.Show(world, place);
+    }
 
     private readonly Dictionary<ushort, EnhancedOnPacketBufferReader> _handlers = new();
     public delegate void EnhancedOnPacketBufferReader(World world, ref StackDataReader p, int version);

@@ -126,6 +126,14 @@ namespace ClassicUO.Game.UI.Controls
             _scrollBar.X = Width - ScaleHelper.Scaled(gutter, _scrollBar.InternalScale);
         }
 
+        /// <summary>Changes the height, the scrollbar's included</summary>
+        /// <param name="height">The new height</param>
+        public void SetHeight(int height)
+        {
+            Height = height;
+            _scrollBar.Height = height;
+        }
+
         public void ResetScrollbarPosition() => _scrollBar?.ResetScrollPosition();
 
         public int ScrollBarWidth()

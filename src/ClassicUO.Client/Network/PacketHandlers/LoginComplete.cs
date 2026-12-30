@@ -37,6 +37,7 @@ internal static class LoginComplete
                 AsyncNetClient.Socket.Send_MapEditsRequest();
                 AsyncNetClient.Socket.Send_ScrollingListsSupport();
                 AsyncNetClient.Socket.Send_SearchEntriesSupport();
+                AsyncNetClient.Socket.Send_MapPlacesRequest();
             }
 
             if (Client.Game.UO.Version >= ClassicUO.Utility.ClientVersion.CV_305D)

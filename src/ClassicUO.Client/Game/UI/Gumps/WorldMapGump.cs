@@ -48,7 +48,7 @@ public enum WorldMapDoubleClickAction
 [JsonSerializable(typeof(List<int>), GenerationMode = JsonSourceGenerationMode.Metadata)]
 sealed partial class ZonesJsonContext : JsonSerializerContext { }
 
-public class WorldMapGump : ResizableGump
+public partial class WorldMapGump : ResizableGump
 {
     public const string USER_MARKERS_FILE = "userMarkers";
 
@@ -90,14 +90,11 @@ public class WorldMapGump : ResizableGump
 
     public Texture2D MapTexture => _mapTexture;
 
-    private Renderer.SpriteFont _markerFont = Fonts.Map1;
-    private int _markerFontIndex = 1;
-
-    // When a TTF font is selected all names/markers are rendered through cached TextBox
-    // instances instead of the sprite-font DrawString methods. An empty name means the
-    // sprite-font styles (_markerFont) are used instead.
-    private string _ttfFont = string.Empty;
-    private int _ttfFontSize = 20;
+    // The names of players and creatures. The names beside icons have a font of their own, in MapLabels.
+    private const string DEFAULT_FONT = EmbeddedFontNames.ALAGARD;
+    private const int DEFAULT_FONT_SIZE = 16;
+    private string _ttfFont = DEFAULT_FONT;
+    private int _ttfFontSize = DEFAULT_FONT_SIZE;
     private const int TTF_FONT_SIZE_MIN = 6;
     private const int TTF_FONT_SIZE_MAX = 60;
     // TextBoxes are cached by their text and reused across frames. Entries that have not been
@@ -105,7 +102,6 @@ public class WorldMapGump : ResizableGump
     private readonly Dictionary<string, TextBox> _ttfTextBoxes = new Dictionary<string, TextBox>();
     private readonly Dictionary<string, long> _ttfTextBoxLastUse = new Dictionary<string, long>();
     private const long TTF_TEXTBOX_TTL = 10000;
-    private bool UseTtfFont => !string.IsNullOrEmpty(_ttfFont);
     private readonly Dictionary<string, ContextMenuItemEntry> _options = new Dictionary<string, ContextMenuItemEntry>();
     private bool _showCoordinates;
     private bool _showSextantCoordinates;
@@ -243,10 +239,12 @@ public class WorldMapGump : ResizableGump
         Width = ProfileManager.CurrentProfile.WorldMapWidth;
         Height = ProfileManager.CurrentProfile.WorldMapHeight;
 
-        SetFont(ProfileManager.CurrentProfile.WorldMapFont);
-
-        _ttfFont = ProfileManager.CurrentProfile.WorldMapTtfFont ?? string.Empty;
-        _ttfFontSize = Math.Clamp(ProfileManager.CurrentProfile.WorldMapTtfFontSize, TTF_FONT_SIZE_MIN, TTF_FONT_SIZE_MAX);
+        // Profiles in which no font was ever chosen have an empty name
+        bool hasChosenFont = !string.IsNullOrEmpty(ProfileManager.CurrentProfile.WorldMapTtfFont);
+        _ttfFont = hasChosenFont ? ProfileManager.CurrentProfile.WorldMapTtfFont : DEFAULT_FONT;
+        _ttfFontSize = hasChosenFont
+            ? Math.Clamp(ProfileManager.CurrentProfile.WorldMapTtfFontSize, TTF_FONT_SIZE_MIN, TTF_FONT_SIZE_MAX)
+            : DEFAULT_FONT_SIZE;
 
         ResizeWindow(new Point(Width, Height));
 
@@ -325,7 +323,6 @@ public class WorldMapGump : ResizableGump
         ProfileManager.CurrentProfile.WorldMapHiddenMarkerFiles = string.Join(",", _hiddenMarkerFiles);
         ProfileManager.CurrentProfile.WorldMapHiddenZoneFiles = string.Join(",", _hiddenZoneFiles);
 
-        ProfileManager.CurrentProfile.WorldMapFont = _markerFontIndex;
         ProfileManager.CurrentProfile.WorldMapTtfFont = _ttfFont;
         ProfileManager.CurrentProfile.WorldMapTtfFontSize = _ttfFontSize;
 
@@ -345,6 +342,7 @@ public class WorldMapGump : ResizableGump
         _northIcon.X = Width - _northIcon.Width - BorderControl.BorderSize;
         _northIcon.Y = !_flipMap ? Height - _northIcon.Height - BorderControl.BorderSize : BorderControl.BorderSize;
         Add(_northIcon);
+        BuildFilterPanel();
     }
 
     public override void OnResize()
@@ -355,6 +353,8 @@ public class WorldMapGump : ResizableGump
             _northIcon.X = Width - _northIcon.Width - BorderControl.BorderSize;
             _northIcon.Y = !_flipMap ? Height - _northIcon.Height - BorderControl.BorderSize : BorderControl.BorderSize;
         }
+
+        LayOutFilterPanel();
     }
 
     private void BuildOptionDictionary()
@@ -702,19 +702,14 @@ public class WorldMapGump : ResizableGump
         }
         ContextMenu.Add(follow);
 
-        // Font style choice applies to both marker names and mobile/entity names, so it
-        // lives on the main context menu (not the marker submenu). Selecting a sprite-font
-        // style also turns off any active TTF font.
-        var markerFontEntry = new ContextMenuItemEntry(TazLang.Get("font_style"));
-        markerFontEntry.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("style0"), 1), () => { SetFont(1); SaveSettings(); }, true, !UseTtfFont && _markerFontIndex == 1));
-        markerFontEntry.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("style0"), 2), () => { SetFont(2); SaveSettings(); }, true, !UseTtfFont && _markerFontIndex == 2));
-        markerFontEntry.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("style0"), 3), () => { SetFont(3); SaveSettings(); }, true, !UseTtfFont && _markerFontIndex == 3));
-        markerFontEntry.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("style0"), 4), () => { SetFont(4); SaveSettings(); }, true, !UseTtfFont && _markerFontIndex == 4));
-        markerFontEntry.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("style0"), 5), () => { SetFont(5); SaveSettings(); }, true, !UseTtfFont && _markerFontIndex == 5));
-        markerFontEntry.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("style0"), 6), () => { SetFont(6); SaveSettings(); }, true, !UseTtfFont && _markerFontIndex == 6));
-        ContextMenu.Add(markerFontEntry);
-
-        ContextMenu.Add(BuildTtfFontMenu());
+        ContextMenu.Add(BuildFontMenu(TazLang.Get("map_player_name_font"), _ttfFont, _ttfFontSize, SetTtfFont, AdjustTtfFontSize));
+        ContextMenu.Add(BuildFontMenu(
+            TazLang.Get("map_marker_name_font"),
+            MapLabels.Font,
+            MapLabels.Size,
+            static font => MapLabels.Font = font,
+            static change => MapLabels.Size += change
+        ));
 
         var markersEntry = new ContextMenuItemEntry(TazLang.Get("map_marker_options"));
         markersEntry.Add(new ContextMenuItemEntry(TazLang.Get("reload_markers"), LoadMarkers));
@@ -736,21 +731,8 @@ public class WorldMapGump : ResizableGump
                     string.Format(TazLang.Get("show_hide0"), markerFile.Name),
                     () =>
                     {
-                        markerFile.Hidden = !markerFile.Hidden;
-
-                            if (!markerFile.Hidden)
-                            {
-                                string hiddenFile = _hiddenMarkerFiles.FirstOrDefault(x => x.Equals(markerFile.Name));
-
-                            if (!string.IsNullOrEmpty(hiddenFile))
-                            {
-                                _hiddenMarkerFiles.Remove(hiddenFile);
-                            }
-                        }
-                        else
-                        {
-                            _hiddenMarkerFiles.Add(markerFile.Name);
-                        }
+                        SetMarkerFileHidden(markerFile, !markerFile.Hidden);
+                        SaveSettings();
                     },
                     true,
                     !markerFile.Hidden
@@ -841,6 +823,8 @@ public class WorldMapGump : ResizableGump
 
         if (_map.Index != World.MapIndex && !_freeView)
             ChangeMap(World.MapIndex);
+
+        UpdatePlaces();
 
         // Drop cached TTF TextBoxes that haven't been drawn recently so names/markers that
         // leave the view (or change) don't leak their layouts.
@@ -1047,96 +1031,46 @@ public class WorldMapGump : ResizableGump
 
         // Dispose every cached TextBox so their layouts don't outlive the map gump.
         PurgeTtfTextBoxes(true);
+        _labels.Dispose();
 
         base.Dispose();
     }
 
-    private void SetFont(int fontIndex)
+    /// <summary>Makes a submenu that chooses the font and size of names</summary>
+    /// <param name="title">What it says</param>
+    /// <param name="currentFont">The font to tick</param>
+    /// <param name="size">The size to show</param>
+    /// <param name="setFont">Changes the font</param>
+    /// <param name="changeSize">Makes the text larger or smaller</param>
+    /// <returns>The submenu.</returns>
+    private static ContextMenuItemEntry BuildFontMenu(
+        string title,
+        string currentFont,
+        int size,
+        Action<string> setFont,
+        Action<int> changeSize
+    )
     {
-        _markerFontIndex = fontIndex;
+        const int SIZE_STEP = 2;
 
-        // Choosing a sprite-font style disables any active TTF font so both name and
-        // marker rendering fall back to the shared DrawString path.
-        if (UseTtfFont)
-        {
-            _ttfFont = string.Empty;
-            PurgeTtfTextBoxes(true);
-        }
-
-        switch (fontIndex)
-        {
-            case 1:
-                _markerFont = Fonts.Map1;
-
-                break;
-
-            case 2:
-                _markerFont = Fonts.Map2;
-
-                break;
-
-            case 3:
-                _markerFont = Fonts.Map3;
-
-                break;
-
-            case 4:
-                _markerFont = Fonts.Map4;
-
-                break;
-
-            case 5:
-                _markerFont = Fonts.Map5;
-
-                break;
-
-            case 6:
-                _markerFont = Fonts.Map6;
-
-                break;
-
-            default:
-                _markerFontIndex = 1;
-                _markerFont = Fonts.Map1;
-
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Builds the "TTF Fonts" context menu. When a TTF font is selected every name and marker
-    /// is rendered through TextBox (TrueType) instead of the sprite-font DrawString methods.
-    /// The top of the menu holds a size increase/decrease submenu.
-    /// </summary>
-    private ContextMenuItemEntry BuildTtfFontMenu()
-    {
-        var ttfEntry = new ContextMenuItemEntry(TazLang.Get("map_ttf_fonts", "TTF Fonts"));
-
-        var sizeEntry = new ContextMenuItemEntry(string.Format(TazLang.Get("map_ttf_font_size", "Font Size: {0}"), _ttfFontSize));
-        sizeEntry.Add(new ContextMenuItemEntry(TazLang.Get("map_ttf_font_size_inc", "Increase (+)"), () => AdjustTtfFontSize(2)));
-        sizeEntry.Add(new ContextMenuItemEntry(TazLang.Get("map_ttf_font_size_dec", "Decrease (-)"), () => AdjustTtfFontSize(-2)));
-        ttfEntry.Add(sizeEntry);
-
-        ttfEntry.Add(new ContextMenuItemEntry(""));
-
-        // Turns TTF rendering off and returns to the sprite-font styles.
-        ttfEntry.Add(new ContextMenuItemEntry(TazLang.Get("map_ttf_font_none", "None (use font style)"), () => SetTtfFont(string.Empty), true, !UseTtfFont));
+        var menu = new ContextMenuItemEntry(title);
+        menu.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("map_font_larger"), size), () => changeSize(SIZE_STEP)));
+        menu.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("map_font_smaller"), size), () => changeSize(-SIZE_STEP)));
+        menu.Add(new ContextMenuItemEntry(""));
 
         (string[] fontNames, _) = TrueTypeLoader.Instance.GetSortedFontNames();
 
         foreach (string fontName in fontNames)
         {
             string name = fontName;
-            ttfEntry.Add(new ContextMenuItemEntry(name, () => SetTtfFont(name), true, string.Equals(_ttfFont, name, StringComparison.Ordinal)));
+            menu.Add(new ContextMenuItemEntry(name, () => setFont(name), true, string.Equals(currentFont, name, StringComparison.Ordinal)));
         }
 
-        return ttfEntry;
+        return menu;
     }
 
     private void SetTtfFont(string fontName)
     {
-        fontName ??= string.Empty;
-
         if (string.Equals(_ttfFont, fontName, StringComparison.Ordinal))
             return;
 
@@ -1969,6 +1903,9 @@ public class WorldMapGump : ResizableGump
             if (!string.IsNullOrWhiteSpace(mapFile) && File.Exists(mapFile))
                 _markerFiles.Add(LoadMarkerFile(mapFile));
 
+        if (World.MapPlaces.IsSupported)
+            DropReplacedFiles();
+
         BuildContextMenu();
 
         int count = 0;
@@ -2742,13 +2679,16 @@ public class WorldMapGump : ResizableGump
             }
         }
 
+        DrawPlaces(batcher, gX, gY, halfWidth, halfHeight);
+
         if (_showMarkers && _mapMarkersLoaded)
         {
             WMapMarker lastMarker = null;
 
             foreach (WMapMarkerFile file in _markerFiles)
             {
-                if (file.Hidden)
+                // The player's own markers are drawn with the discovered places
+                if (file.Hidden || file.Name == USER_MARKERS_FILE)
                 {
                     continue;
                 }
@@ -3197,8 +3137,8 @@ public class WorldMapGump : ResizableGump
 
         if (drawName && !string.IsNullOrEmpty(mobile.Name))
         {
-            TextBox ttfBox = UseTtfFont ? GetTtfTextBox(mobile.Name) : null;
-            Vector2 size = ttfBox != null ? new Vector2(ttfBox.MeasuredSize.X, ttfBox.MeasuredSize.Y) : Fonts.Regular.MeasureString(mobile.Name);
+            TextBox nameBox = GetTtfTextBox(mobile.Name);
+            Point size = nameBox.MeasuredSize;
 
             if (rot.X + size.X / 2 > x + Width - 8)
             {
@@ -3223,38 +3163,8 @@ public class WorldMapGump : ResizableGump
 
             ushort nameHue = isparty ? (ushort)0x0034 : Notoriety.GetHue(mobile.NotorietyFlag);
 
-            if (ttfBox != null)
-            {
-                ttfBox.Draw(batcher, xx + 1, yy + 1, Color.Black);
-                ttfBox.Draw(batcher, xx, yy, TextBox.ConvertHueToColor(nameHue));
-            }
-            else
-            {
-                hueVector.X = 0;
-                hueVector.Y = 1;
-
-                batcher.DrawString
-                (
-                    Fonts.Regular,
-                    mobile.Name,
-                    xx + 1,
-                    yy + 1,
-                    hueVector
-                );
-
-                hueVector.X = nameHue;
-                hueVector.Y = 1;
-                hueVector.Z = 1;
-
-                batcher.DrawString
-                (
-                    Fonts.Regular,
-                    mobile.Name,
-                    xx,
-                    yy,
-                    hueVector
-                );
-            }
+            nameBox.Draw(batcher, xx + 1, yy + 1, Color.Black);
+            nameBox.Draw(batcher, xx, yy, TextBox.ConvertHueToColor(nameHue));
         }
 
         if (drawHpBar)
@@ -3403,72 +3313,7 @@ public class WorldMapGump : ResizableGump
         rot.X += x + width;
         rot.Y += y + height;
 
-        TextBox ttfBox = UseTtfFont ? GetTtfTextBox(marker.Name) : null;
-        Vector2 size = ttfBox != null ? new Vector2(ttfBox.MeasuredSize.X, ttfBox.MeasuredSize.Y) : _markerFont.MeasureString(marker.Name);
-
-        if (rot.X + size.X / 2 > x + Width - 8)
-        {
-            rot.X = x + Width - 8 - (int)(size.X / 2);
-        }
-        else if (rot.X - size.X / 2 < x)
-        {
-            rot.X = x + (int)(size.X / 2);
-        }
-
-        if (rot.Y + size.Y > y + Height)
-        {
-            rot.Y = y + Height - (int)size.Y;
-        }
-        else if (rot.Y - size.Y < y)
-        {
-            rot.Y = y + (int)size.Y;
-        }
-
-        int xx = (int)(rot.X - size.X / 2);
-        int yy = (int)(rot.Y - size.Y - 5);
-
-        var hueVector = new Vector3(0f, 1f, 0.5f);
-
-        batcher.Draw
-        (
-            SolidColorTextureCache.GetTexture(Color.Black),
-            new Rectangle
-            (
-                xx - 2,
-                yy - 2,
-                (int)(size.X + 4),
-                (int)(size.Y + 4)
-            ),
-            hueVector
-        );
-
-        if (ttfBox != null)
-        {
-            ttfBox.Draw(batcher, xx, yy, Color.White);
-            return;
-        }
-
-        hueVector = new Vector3(0f, 1f, 1f);
-
-        batcher.DrawString
-        (
-            _markerFont,
-            marker.Name,
-            xx + 1,
-            yy + 1,
-            hueVector
-        );
-
-        hueVector = ShaderHueTranslator.GetHueVector(0);
-
-        batcher.DrawString
-        (
-            _markerFont,
-            marker.Name,
-            xx,
-            yy,
-            hueVector
-        );
+        _labels.DrawHovered(batcher, marker.Name, new Point(rot.X, rot.Y - 4), new Rectangle(x, y, Width - 8, Height - 8));
     }
 
     private void DrawNavDestination(UltimaBatcher2D batcher, int x, int y, int width, int height)
@@ -3824,8 +3669,8 @@ public class WorldMapGump : ResizableGump
         if (showName)
         {
             string name = entity.Name ?? TazLang.Get("out_of_range");
-            TextBox ttfBox = UseTtfFont ? GetTtfTextBox(name) : null;
-            Vector2 size = ttfBox != null ? new Vector2(ttfBox.MeasuredSize.X, ttfBox.MeasuredSize.Y) : Fonts.Regular.MeasureString(name);
+            TextBox nameBox = GetTtfTextBox(name);
+            Point size = nameBox.MeasuredSize;
 
             if (rot.X + size.X / 2 > x + Width - 8)
             {
@@ -3848,36 +3693,8 @@ public class WorldMapGump : ResizableGump
             int xx = (int)(rot.X - size.X / 2);
             int yy = (int)(rot.Y - size.Y);
 
-            if (ttfBox != null)
-            {
-                ttfBox.Draw(batcher, xx + 1, yy + 1, Color.Black);
-                ttfBox.Draw(batcher, xx, yy, TextBox.ConvertHueToColor(uohue));
-            }
-            else
-            {
-                hueVector.X = 0;
-                hueVector.Y = 1;
-
-                batcher.DrawString
-                (
-                    Fonts.Regular,
-                    name,
-                    xx + 1,
-                    yy + 1,
-                    hueVector
-                );
-
-                hueVector = new Vector3(uohue, 1f, 1f);
-
-                batcher.DrawString
-                (
-                    Fonts.Regular,
-                    name,
-                    xx,
-                    yy,
-                    hueVector
-                );
-            }
+            nameBox.Draw(batcher, xx + 1, yy + 1, Color.Black);
+            nameBox.Draw(batcher, xx, yy, TextBox.ConvertHueToColor(uohue));
         }
 
         if (_showGroupBar && !isWaypoint)
