@@ -18,6 +18,9 @@ namespace ClassicUO.Game.UI.Gumps
         private bool _needHue;
         private float _timer;
 
+        /// <summary>The hue it blinks in</summary>
+        protected virtual ushort BlinkHue => 0x21;
+
         public QuestArrowGump(World world, uint serial, int mx, int my) : base(world, serial, serial)
         {
             CanMove = false;
@@ -173,7 +176,7 @@ namespace ClassicUO.Game.UI.Gumps
                 _needHue = !_needHue;
             }
 
-            _arrow.Hue = (ushort) (_needHue ? 0 : 0x21);
+            _arrow.Hue = _needHue ? (ushort) 0 : BlinkHue;
         }
 
 

@@ -102,7 +102,6 @@ public partial class WorldMapGump : ResizableGump
     private readonly Dictionary<string, TextBox> _ttfTextBoxes = new Dictionary<string, TextBox>();
     private readonly Dictionary<string, long> _ttfTextBoxLastUse = new Dictionary<string, long>();
     private const long TTF_TEXTBOX_TTL = 10000;
-    private readonly Dictionary<string, ContextMenuItemEntry> _options = new Dictionary<string, ContextMenuItemEntry>();
     private bool _showCoordinates;
     private bool _showSextantCoordinates;
     private bool _showMouseCoordinates;
@@ -204,16 +203,6 @@ public partial class WorldMapGump : ResizableGump
             {
                 _freeView = value;
                 SaveSettings();
-
-                // The context menu is only rebuilt on certain events (not on every
-                // right-click), so a programmatic FreeView change - e.g. via GoToMarker
-                // from the web map - would leave the cached "Free view" toggle showing a
-                // stale state. Keep the existing option entry in sync so the menu reflects
-                // reality the next time it is shown.
-                if (_options.TryGetValue("free_view", out ContextMenuItemEntry freeViewOption) && freeViewOption != null)
-                {
-                    freeViewOption.IsSelected = _freeView;
-                }
 
                 if (!_freeView)
                 {
@@ -339,211 +328,25 @@ public partial class WorldMapGump : ResizableGump
         BuildContextMenu();
         _northIcon?.Dispose();
         _northIcon = new GumpPic(0, 0, 5021, 0) { Width = 22, Height = 25 };
+        PlaceNorthIcon();
+        Add(_northIcon);
+        BuildTools();
+    }
+
+    private void PlaceNorthIcon()
+    {
+        if (_northIcon == null)
+            return;
+
         _northIcon.X = Width - _northIcon.Width - BorderControl.BorderSize;
         _northIcon.Y = !_flipMap ? Height - _northIcon.Height - BorderControl.BorderSize : BorderControl.BorderSize;
-        Add(_northIcon);
-        BuildFilterPanel();
     }
 
     public override void OnResize()
     {
         base.OnResize();
-        if (_northIcon != null)
-        {
-            _northIcon.X = Width - _northIcon.Width - BorderControl.BorderSize;
-            _northIcon.Y = !_flipMap ? Height - _northIcon.Height - BorderControl.BorderSize : BorderControl.BorderSize;
-        }
-
-        LayOutFilterPanel();
-    }
-
-    private void BuildOptionDictionary()
-    {
-        _options.Clear();
-
-        _options["show_all_markers"] = new ContextMenuItemEntry(TazLang.Get("show_all_markers"), () => { _showMarkers = !_showMarkers; SaveSettings(); }, true, _showMarkers);
-        _options["always_show_markers"] = new ContextMenuItemEntry(TazLang.Get("always_show_markers"), () => { _alwaysShowMarkers = !_alwaysShowMarkers; SaveSettings(); }, true, _alwaysShowMarkers);
-        _options["show_marker_names"] = new ContextMenuItemEntry(TazLang.Get("show_marker_names"), () => { _showMarkerNames = !_showMarkerNames; SaveSettings(); }, true, _showMarkerNames);
-        _options["show_marker_icons"] = new ContextMenuItemEntry(TazLang.Get("show_marker_icons"), () => { _showMarkerIcons = !_showMarkerIcons; SaveSettings(); }, true, _showMarkerIcons);
-        _options["flip_map"] = new ContextMenuItemEntry(TazLang.Get("flip_map"), () =>
-        {
-            _flipMap = !_flipMap; SaveSettings();
-            if (_northIcon != null)
-            {
-                _northIcon.X = Width - _northIcon.Width - BorderControl.BorderSize;
-                _northIcon.Y = !_flipMap ? Height - _northIcon.Height - BorderControl.BorderSize : BorderControl.BorderSize;
-            }
-        }, true, _flipMap);
-
-        _options["goto_location"] = new ContextMenuItemEntry
-        (
-            TazLang.Get("map_goto_location", "Go to location"),
-            () => LocationGoWindow.Show(
-                    World,
-                    (x, y) => GoToMarker(x, y, true),
-                    ClearGoToMarker,
-                    _gotoMarker != null // Pass in the current marker location, if any
-                        ? new Point(_gotoMarker.X, _gotoMarker.Y)
-                        : null
-                )
-        );
-
-        _options["pathfind_location"] = new ContextMenuItemEntry
-        (
-            TazLang.Get("map_pathfind_location", "Pathfind to location"),
-            () => LocationGoWindow.Show(
-                    World,
-                    (x, y) => BeginFreshNavTo(_world.Map.Index, x, y),
-                    null
-                )
-        );
-
-        _options["free_view"] = new ContextMenuItemEntry(TazLang.Get("free_view"), () => { FreeView = !FreeView; }, true, FreeView);
-
-        for (int i = 0; i < MapLoader.MAPS_COUNT; i++)
-        {
-            int idx = i;
-
-            _options[$"free_view_map_{idx}"] = new ContextMenuItemEntry
-            (
-                string.Format(TazLang.Get("world_map_change_map0"), idx), () =>
-                {
-                    FreeView = true;
-                    ChangeMap(idx);
-                }
-            );
-        }
-
-        _options["show_party_members"] = new ContextMenuItemEntry
-        (
-            TazLang.Get("show_party_members"),
-            () =>
-            {
-                _showPartyMembers = !_showPartyMembers;
-
-                World.WMapManager.SetEnable(_showPartyMembers);
-                SaveSettings();
-            },
-            true,
-            _showPartyMembers
-        );
-        _options["show_corpse"] = new ContextMenuItemEntry("Show my Corpse", () => { _showCorpse = !_showCorpse; SaveSettings(); }, true, _showCorpse);
-
-        _options["show_mobiles"] = new ContextMenuItemEntry(TazLang.Get("show_mobiles"), () => { _showMobiles = !_showMobiles; SaveSettings(); }, true, _showMobiles);
-
-        _options["show_multis"] = new ContextMenuItemEntry(TazLang.Get("show_houses_boats"), () => { _showMultis = !_showMultis; SaveSettings(); }, true, _showMultis);
-
-        _options["show_your_name"] = new ContextMenuItemEntry(TazLang.Get("show_your_name"), () => { _showPlayerName = !_showPlayerName; SaveSettings(); }, true, _showPlayerName);
-
-        _options["show_your_healthbar"] = new ContextMenuItemEntry(TazLang.Get("show_your_healthbar"), () => { _showPlayerBar = !_showPlayerBar; SaveSettings(); }, true, _showPlayerBar);
-
-        _options["show_party_name"] = new ContextMenuItemEntry(TazLang.Get("show_group_name"), () => { _showGroupName = !_showGroupName; SaveSettings(); }, true, _showGroupName);
-
-        _options["show_party_healthbar"] = new ContextMenuItemEntry(TazLang.Get("show_group_healthbar"), () => { _showGroupBar = !_showGroupBar; SaveSettings(); }, true, _showGroupBar);
-
-        _options["show_coordinates"] = new ContextMenuItemEntry(TazLang.Get("show_your_coordinates"), () => { _showCoordinates = !_showCoordinates; SaveSettings(); }, true, _showCoordinates);
-
-        _options["show_resurrection_waypoints"] = new ContextMenuItemEntry(TazLang.Get("show_resurrection_waypoints"), () => { _showResurrectionWaypoints = !_showResurrectionWaypoints; SaveSettings(); }, true, _showResurrectionWaypoints);
-
-        _options["show_sextant_coordinates"] = new ContextMenuItemEntry(TazLang.Get("show_sextant_coordinates"), () => { _showSextantCoordinates = !_showSextantCoordinates; }, true, _showSextantCoordinates);
-
-        _options["sextant_base_coordinates"] = new ContextMenuItemEntry(TazLang.Get("map_sextant_base_location", "Set sextant base coordinates"), OpenSextantBaseOptions);
-
-        _options["show_mouse_coordinates"] = new ContextMenuItemEntry(TazLang.Get("show_mouse_coordinates"), () => { _showMouseCoordinates = !_showMouseCoordinates; }, true, _showMouseCoordinates);
-
-        _options["allow_positional_target"] = new ContextMenuItemEntry(
-            TazLang.Get("allow_positional_targeting"), () => { _allowPositionalTarget = !_allowPositionalTarget; SaveSettings(); }, true, _allowPositionalTarget
-        );
-
-        _options["markers_manager"] = new ContextMenuItemEntry(TazLang.Get("markers_manager"),
-            () => MarkersManagerWindow.Show(World)
-        );
-
-        _options["add_marker_on_player"] = new ContextMenuItemEntry(TazLang.Get("add_marker_on_player"), () => AddMarkerOnPlayer());
-
-        _options["open_web_map"] = new ContextMenuItemEntry("Open Web Map (Browser)", GameActions.OpenWorldMapWebWindow);
-
-        _options["enhanced_map"] = new ContextMenuItemEntry(TazLang.Get("enhancedmap_open_settings", "EnhancedMap settings"), EnhancedMapManager.OpenSettingsWindow);
-
-        _options["enhanced_map_chat"] = new ContextMenuItemEntry(TazLang.Get("enhancedmap_chat_open", "EnhancedMap chat"), EnhancedMapChatWindow.Show);
-
-        if (EnhancedMapManager.Instance.CanSendAlert)
-        {
-            var sendAlert = new ContextMenuItemEntry(TazLang.Get("enhancedmap_send_alert", "Send Alert"));
-            sendAlert.Add(new ContextMenuItemEntry(TazLang.Get("enhancedmap_send_alert_custom", "New alert..."), () => PromptEnhancedMapAlert()));
-            sendAlert.Add(new ContextMenuItemEntry(""));
-
-            sendAlert.Add(new ContextMenuItemEntry(TazLang.Get("enhancedmap_alert_warning", "Warning"), () => SendEnhancedMapAlert(TazLang.Get("enhancedmap_alert_warning", "Warning"))));
-            sendAlert.Add(new ContextMenuItemEntry(TazLang.Get("enhancedmap_alert_danger", "Danger"), () => SendEnhancedMapAlert(TazLang.Get("enhancedmap_alert_danger", "Danger"))));
-            sendAlert.Add(new ContextMenuItemEntry(TazLang.Get("enhancedmap_alert_treasure", "Treasure"), () => SendEnhancedMapAlert(TazLang.Get("enhancedmap_alert_treasure", "Treasure"))));
-            sendAlert.Add(new ContextMenuItemEntry(TazLang.Get("enhancedmap_alert_meet_here", "Meet here"), () => SendEnhancedMapAlert(TazLang.Get("enhancedmap_alert_meet_here", "Meet here"))));
-
-            string lastAlert = EnhancedMapManager.Instance.LastAlertName;
-
-            if (!string.IsNullOrEmpty(lastAlert))
-            {
-                sendAlert.Add(new ContextMenuItemEntry(""));
-                sendAlert.Add(new ContextMenuItemEntry(lastAlert, () => SendEnhancedMapAlert(lastAlert)));
-            }
-
-            _options["send_alert"] = sendAlert;
-        }
-
-        _options["auto_start_web_map"] = new ContextMenuItemEntry("Auto start web map", () =>
-        {
-            ProfileManager.CurrentProfile.WebMapAutoStart = !ProfileManager.CurrentProfile.WebMapAutoStart;
-            if (!MapWebServerManager.Instance.IsRunning)
-                _ = MapWebServerManager.Instance.Start();
-
-        }, true, ProfileManager.CurrentProfile.WebMapAutoStart);
-
-        _options["saveclose"] = new ContextMenuItemEntry(TazLang.Get("save_close"), Dispose);
-
-        _options["show_grid_if_zoomed"] = new ContextMenuItemEntry(TazLang.Get("grid_if_zoomed"), () => { _showGridIfZoomed = !_showGridIfZoomed; SaveSettings(); }, true, _showGridIfZoomed);
-
-        _options["reset_map_cache"] = new ContextMenuItemEntry(TazLang.Get("reset_maps_cache"), () =>
-        {
-            if(Directory.Exists(_mapsCachePath))
-                Directory.GetFiles(_mapsCachePath, "*.png").ForEach(s => File.Delete(s));
-        }, false);
-    }
-
-    /// <summary>
-    /// Opens a quick options window for editing the base X,Y map coordinates (Lord British's throne,
-    /// i.e. 0° 0'N 0° 0'E) used to anchor sextant coordinate conversions. Values are persisted to the
-    /// current profile so every conversion (map display, go-to, web map) shares the same origin.
-    /// </summary>
-    private void OpenSextantBaseOptions()
-    {
-        string title = TazLang.Get("map_sextant_base_title", "Sextant Base Coordinates");
-
-        var existing = QuickOptionsWindow.GetExisting(title);
-        if (existing != null)
-        {
-            existing.CenterInScreen();
-            existing.BringOnTop();
-            return;
-        }
-
-        Profile profile = ProfileManager.CurrentProfile;
-        if (profile == null)
-            return;
-
-        var w = new QuickOptionsWindow(title);
-
-        w.AddLabel(TazLang.Get("map_sextant_base_desc", "Base map X,Y used to convert sextant coordinates (0° 0'N 0° 0'E)."));
-
-        w.AddInput(TazLang.Get("map_sextant_base_x", "Base X:"), profile.WorldMapSextantBaseX.ToString(), v =>
-        {
-            if (int.TryParse(v, out int x))
-                profile.WorldMapSextantBaseX = x;
-        }, 100, inputFilter: MyraInputBox.DigitInputFilter);
-
-        w.AddInput(TazLang.Get("map_sextant_base_y", "Base Y:"), profile.WorldMapSextantBaseY.ToString(), v =>
-        {
-            if (int.TryParse(v, out int y))
-                profile.WorldMapSextantBaseY = y;
-        }, 100, inputFilter: MyraInputBox.DigitInputFilter);
+        PlaceNorthIcon();
+        LayOutTools();
     }
 
     /// <summary>
@@ -613,58 +416,6 @@ public partial class WorldMapGump : ResizableGump
     /// </summary>
     public void ClearGoToMarker() => _gotoMarker = null;
 
-    private void BuildContextMenuForZones(ContextMenuControl parent)
-    {
-        var zoneOptions = new ContextMenuItemEntry(TazLang.Get("map_zone_options"));
-
-        zoneOptions.Add(_options["show_grid_if_zoomed"]);
-        zoneOptions.Add(new ContextMenuItemEntry(TazLang.Get("map_zone_reload"), () => { LoadZones(); BuildContextMenu(); }));
-        zoneOptions.Add(new ContextMenuItemEntry(""));
-
-        if (_zoneSets.ZoneSetDict.Count < 1)
-        {
-            zoneOptions.Add(new ContextMenuItemEntry(TazLang.Get("map_zone_none")));
-        }
-        else
-        {
-            foreach (KeyValuePair<string, ZoneSet> entry in _zoneSets.ZoneSetDict)
-            {
-                string filename = entry.Key;
-                ZoneSet zoneSet = entry.Value;
-
-                zoneOptions.Add
-                (
-                    new ContextMenuItemEntry
-                    (
-                        String.Format(TazLang.Get("map_zone_file_name"), zoneSet.NiceFileName),
-                        () =>
-                        {
-                            zoneSet.Hidden = !zoneSet.Hidden;
-
-                            if (!zoneSet.Hidden)
-                            {
-                                string hiddenFile = _hiddenZoneFiles.FirstOrDefault(x => x.Equals(filename));
-
-                                if (!string.IsNullOrEmpty(hiddenFile))
-                                {
-                                    _hiddenZoneFiles.Remove(hiddenFile);
-                                }
-                            }
-                            else
-                            {
-                                _hiddenZoneFiles.Add(filename);
-                            }
-                        },
-                        true,
-                        !entry.Value.Hidden
-                    )
-                );
-            }
-        }
-
-        parent.Add(zoneOptions);
-    }
-
     public override void CloseWithRightClick()
     {
         if (!Keyboard.Ctrl)
@@ -676,139 +427,6 @@ public partial class WorldMapGump : ResizableGump
     }
 
     public static void FollowMobile(Mobile m) => following = m;
-
-    private void BuildContextMenu()
-    {
-        BuildOptionDictionary();
-
-        ContextMenu?.Dispose();
-        ContextMenu = new ContextMenuControl(this);
-
-        var follow = new ContextMenuItemEntry(TazLang.Get("map_follow"));
-        follow.Add(new ContextMenuItemEntry(TazLang.Get("map_yourself"), () => { following = World.Player; }, true));
-        if (World.Party != null && World.Party.Leader != 0)
-        {
-            foreach (PartyMember e in World.Party.Members)
-            {
-                if (e != null && SerialHelper.IsValid(e.Serial))
-                {
-                    Mobile mob = World.Mobiles.Get(e.Serial);
-                    if (mob != null && mob.Serial != World.Player.Serial)
-                    {
-                        follow.Add(new ContextMenuItemEntry(e.Name, () => { following = mob; }, true));
-                    }
-                }
-            }
-        }
-        ContextMenu.Add(follow);
-
-        ContextMenu.Add(BuildFontMenu(TazLang.Get("map_player_name_font"), _ttfFont, _ttfFontSize, SetTtfFont, AdjustTtfFontSize));
-        ContextMenu.Add(BuildFontMenu(
-            TazLang.Get("map_marker_name_font"),
-            MapLabels.Font,
-            MapLabels.Size,
-            static font => MapLabels.Font = font,
-            static change => MapLabels.Size += change
-        ));
-
-        var markersEntry = new ContextMenuItemEntry(TazLang.Get("map_marker_options"));
-        markersEntry.Add(new ContextMenuItemEntry(TazLang.Get("reload_markers"), LoadMarkers));
-        markersEntry.Add(new ContextMenuItemEntry(TazLang.Get("map_import_map_file", "Import Map File"), ImportMapFile));
-
-        markersEntry.Add(_options["show_all_markers"]);
-        markersEntry.Add(_options["always_show_markers"]);
-        markersEntry.Add(new ContextMenuItemEntry(""));
-        markersEntry.Add(_options["show_marker_names"]);
-        markersEntry.Add(_options["show_marker_icons"]);
-        markersEntry.Add(new ContextMenuItemEntry(""));
-
-        if (_markerFiles.Count > 0)
-        {
-            foreach (WMapMarkerFile markerFile in _markerFiles)
-            {
-                var entry = new ContextMenuItemEntry
-                (
-                    string.Format(TazLang.Get("show_hide0"), markerFile.Name),
-                    () =>
-                    {
-                        SetMarkerFileHidden(markerFile, !markerFile.Hidden);
-                        SaveSettings();
-                    },
-                    true,
-                    !markerFile.Hidden
-                );
-
-                _options[$"show_marker_{markerFile.Name}"] = entry;
-                markersEntry.Add(entry);
-            }
-        }
-        else
-        {
-            markersEntry.Add(new ContextMenuItemEntry(TazLang.Get("no_map_files")));
-        }
-
-
-        ContextMenu.Add(markersEntry);
-
-        BuildContextMenuForZones(ContextMenu);
-
-        var namesHpBarEntry = new ContextMenuItemEntry(TazLang.Get("names_healthbars"));
-        namesHpBarEntry.Add(_options["show_your_name"]);
-        namesHpBarEntry.Add(_options["show_your_healthbar"]);
-        namesHpBarEntry.Add(_options["show_party_name"]);
-        namesHpBarEntry.Add(_options["show_party_healthbar"]);
-
-        ContextMenu.Add(namesHpBarEntry);
-
-        ContextMenu.Add("", null);
-        ContextMenu.Add(_options["goto_location"]);
-        ContextMenu.Add(_options["pathfind_location"]);
-        ContextMenu.Add(_options["flip_map"]);
-
-        var doubleClickEntry = new ContextMenuItemEntry(TazLang.Get("map_doubleclick_action", "Double click action"));
-        doubleClickEntry.Add(new ContextMenuItemEntry(TazLang.Get("map_doubleclick_toggle_lock", "Toggle lock state"),
-            () => { SetDoubleClickAction(WorldMapDoubleClickAction.ToggleLock); }, true,
-            _doubleClickAction == WorldMapDoubleClickAction.ToggleLock));
-        doubleClickEntry.Add(new ContextMenuItemEntry(TazLang.Get("map_doubleclick_toggle_fullscreen", "Toggle fullscreen"),
-            () => { SetDoubleClickAction(WorldMapDoubleClickAction.ToggleFullscreen); }, true,
-            _doubleClickAction == WorldMapDoubleClickAction.ToggleFullscreen));
-        ContextMenu.Add(doubleClickEntry);
-
-        var freeView = new ContextMenuItemEntry(TazLang.Get("free_view"));
-        freeView.Add(_options["free_view"]);
-
-        for (int i = 0; i < MapLoader.MAPS_COUNT; i++)
-            freeView.Add(_options[$"free_view_map_{i}"]);
-
-        ContextMenu.Add(freeView);
-
-        ContextMenu.Add("", null);
-        ContextMenu.Add(_options["show_party_members"]);
-        ContextMenu.Add(_options["show_corpse"]);
-        ContextMenu.Add(_options["show_mobiles"]);
-        ContextMenu.Add(_options["show_multis"]);
-        ContextMenu.Add(_options["show_coordinates"]);
-        ContextMenu.Add(_options["show_resurrection_waypoints"]);
-        ContextMenu.Add(_options["show_sextant_coordinates"]);
-        ContextMenu.Add(_options["sextant_base_coordinates"]);
-        ContextMenu.Add(_options["show_mouse_coordinates"]);
-        ContextMenu.Add(_options["allow_positional_target"]);
-        ContextMenu.Add("", null);
-        ContextMenu.Add(_options["markers_manager"]);
-        ContextMenu.Add(_options["add_marker_on_player"]);
-        ContextMenu.Add("", null);
-        ContextMenu.Add(_options["open_web_map"]);
-        ContextMenu.Add(_options["auto_start_web_map"]);
-        ContextMenu.Add(_options["enhanced_map"]);
-        ContextMenu.Add(_options["enhanced_map_chat"]);
-
-        if (_options.TryGetValue("send_alert", out ContextMenuItemEntry sendAlert))
-            ContextMenu.Add(sendAlert);
-
-        ContextMenu.Add(_options["reset_map_cache"]);
-        ContextMenu.Add(_options["saveclose"]);
-    }
-
 
     #region Update
 
@@ -853,6 +471,8 @@ public partial class WorldMapGump : ResizableGump
         ClearMapCache();
         Client.Game.UO.FileManager.Maps.LoadMap(index, World.ClientFeatures.Flags.HasFlag(CharacterListFlags.CLF_UNLOCK_FELUCCA_AREAS));
         _map = new Map.Map(World, index);
+        _hits.Clear();
+        _searchPanel?.OnMapChanged();
 
 
         if(World.InGame)
@@ -1032,41 +652,9 @@ public partial class WorldMapGump : ResizableGump
         // Dispose every cached TextBox so their layouts don't outlive the map gump.
         PurgeTtfTextBoxes(true);
         _labels.Dispose();
+        MapSettingsWindow.CloseOpen();
 
         base.Dispose();
-    }
-
-    /// <summary>Makes a submenu that chooses the font and size of names</summary>
-    /// <param name="title">What it says</param>
-    /// <param name="currentFont">The font to tick</param>
-    /// <param name="size">The size to show</param>
-    /// <param name="setFont">Changes the font</param>
-    /// <param name="changeSize">Makes the text larger or smaller</param>
-    /// <returns>The submenu.</returns>
-    private static ContextMenuItemEntry BuildFontMenu(
-        string title,
-        string currentFont,
-        int size,
-        Action<string> setFont,
-        Action<int> changeSize
-    )
-    {
-        const int SIZE_STEP = 2;
-
-        var menu = new ContextMenuItemEntry(title);
-        menu.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("map_font_larger"), size), () => changeSize(SIZE_STEP)));
-        menu.Add(new ContextMenuItemEntry(string.Format(TazLang.Get("map_font_smaller"), size), () => changeSize(-SIZE_STEP)));
-        menu.Add(new ContextMenuItemEntry(""));
-
-        (string[] fontNames, _) = TrueTypeLoader.Instance.GetSortedFontNames();
-
-        foreach (string fontName in fontNames)
-        {
-            string name = fontName;
-            menu.Add(new ContextMenuItemEntry(name, () => setFont(name), true, string.Equals(currentFont, name, StringComparison.Ordinal)));
-        }
-
-        return menu;
     }
 
     private void SetTtfFont(string fontName)
@@ -1079,9 +667,9 @@ public partial class WorldMapGump : ResizableGump
         SaveSettings();
     }
 
-    private void AdjustTtfFontSize(int delta)
+    private void SetTtfFontSize(int size)
     {
-        int newSize = Math.Clamp(_ttfFontSize + delta, TTF_FONT_SIZE_MIN, TTF_FONT_SIZE_MAX);
+        int newSize = Math.Clamp(size, TTF_FONT_SIZE_MIN, TTF_FONT_SIZE_MAX);
 
         if (newSize == _ttfFontSize)
             return;
@@ -1089,7 +677,6 @@ public partial class WorldMapGump : ResizableGump
         _ttfFontSize = newSize;
         PurgeTtfTextBoxes(true); // Size is baked into the layout, drop and rebuild on demand.
         SaveSettings();
-        BuildContextMenu(); // Refresh the "Font Size: X" label.
     }
 
     /// <summary>
@@ -1151,22 +738,6 @@ public partial class WorldMapGump : ResizableGump
         }
     }
 
-    private bool GetOptionValue(string key)
-    {
-        _options.TryGetValue(key, out ContextMenuItemEntry v);
-
-        return v != null && v.IsSelected;
-    }
-
-    public void SetOptionValue(string key, bool v)
-    {
-        if (_options.TryGetValue(key, out ContextMenuItemEntry entry) && entry != null)
-        {
-            entry.IsSelected = v;
-        }
-    }
-
-
     public class WMapMarker
     {
         public string Name { get; set; }
@@ -1178,6 +749,12 @@ public partial class WorldMapGump : ResizableGump
         public string MarkerIconName { get; set; }
         public int ZoomIndex { get; set; }
         public string ColorName { get; set; }
+
+        /// <summary>What the player wrote about it; empty or null for nothing</summary>
+        public string Note { get; set; }
+
+        /// <summary>The symbol the map draws for it, kept here so it is looked up once. Shared, so don't dispose it.</summary>
+        internal Texture2D Pin { get; set; }
     }
 
     public class WMapMarkerFile
@@ -1667,7 +1244,7 @@ public partial class WorldMapGump : ResizableGump
         public Zone(ZonesFileZoneData data)
         {
             Label = data.Label;
-            Color = _colorMap[data.Color];
+            Color = GetColor(data.Color);
 
             Vertices = new List<Point>();
 
@@ -1832,6 +1409,10 @@ public partial class WorldMapGump : ResizableGump
 
         _mapMarkersLoaded = false;
 
+        // It shows the icons that are about to go
+        MapMarkerWindow.CloseOpen();
+        Select(null);
+
         // Also implicitly ignored hidden/system files
         var dirEnumOptions = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive };
 
@@ -1907,6 +1488,7 @@ public partial class WorldMapGump : ResizableGump
             DropReplacedFiles();
 
         BuildContextMenu();
+        MapSettingsWindow.RefreshOpen();
 
         int count = 0;
 
@@ -2087,163 +1669,6 @@ public partial class WorldMapGump : ResizableGump
         {
             Log.Error($"Failed to load marker icon {iconPath}: {e}");
         }
-    }
-
-    private void AddMarkerOnPlayer()
-    {
-        if (!World.InGame)
-        {
-            return;
-        }
-
-        var entryDialog = new EntryDialog(World, 250, 150, TazLang.Get("enter_marker_name"), SaveMakerOnPlayer)
-        {
-            CanCloseWithRightClick = true
-        };
-
-        UIManager.Add(entryDialog);
-    }
-
-    private void SaveMakerOnPlayer(string markerName)
-    {
-        if (!World.InGame)
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(markerName))
-        {
-            GameActions.Print(World, TazLang.Get("invalid_marker_name"), 0x2A);
-        }
-
-        string markerColor = "blue";
-        string markerIcon = "";
-        int markerZoomLevel = 3;
-
-        string markerCsv = $"{World.Player.X},{World.Player.Y},{_map.Index},{markerName},{markerIcon},{markerColor},{markerZoomLevel}";
-
-        using (FileStream fileStream = File.Open(UserMarkersFilePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Write))
-        using (var streamWriter = new StreamWriter(fileStream))
-        {
-            streamWriter.BaseStream.Seek(0, SeekOrigin.End);
-            streamWriter.WriteLine(markerCsv);
-        }
-
-        var mapMarker = new WMapMarker
-        {
-            X = World.Player.X,
-            Y = World.Player.Y,
-            Color = GetColor(markerColor),
-            ColorName = markerColor,
-            MapId = _map.Index,
-            MarkerIconName = markerIcon,
-            Name = markerName,
-            ZoomIndex = markerZoomLevel
-        };
-
-        if (!string.IsNullOrWhiteSpace(mapMarker.MarkerIconName) && _markerIcons.TryGetValue(mapMarker.MarkerIconName, out Texture2D markerIconTexture))
-        {
-            mapMarker.MarkerIcon = markerIconTexture;
-        }
-
-        WMapMarkerFile mapMarkerFile = _markerFiles.FirstOrDefault(x => x.FullPath == UserMarkersFilePath);
-
-        mapMarkerFile?.Markers.Add(mapMarker);
-    }
-
-    public void AddUserMarker(string markerName, int x, int y, int map, string color = "yellow")
-    {
-        if (!World.InGame)
-            return;
-
-        if (string.IsNullOrWhiteSpace(markerName))
-        {
-            GameActions.Print(_world, TazLang.Get("invalid_marker_name"), 0x2A);
-            return;
-        }
-
-        try
-        {
-            string markerCsv = $"{x},{y},{map},{markerName}, ,{color},4";
-
-            using (FileStream fileStream = File.Open(UserMarkersFilePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Write))
-            using (var streamWriter = new StreamWriter(fileStream))
-            {
-                streamWriter.BaseStream.Seek(0, SeekOrigin.End);
-                streamWriter.WriteLine(markerCsv);
-            }
-        }
-        catch (Exception e)
-        {
-            Log.Error($"Error saving user marker: {e}");
-            GameActions.Print(_world, "Failed to save user markers", 32);
-        }
-
-        var mapMarker = new WMapMarker
-        {
-            X = x,
-            Y = y,
-            Color = GetColor(color),
-            ColorName = color,
-            MapId = map,
-            MarkerIconName = "",
-            Name = markerName,
-            ZoomIndex = 3
-        };
-
-        // Dead branch, hard-assigned empty here, will never be hit. Leaving as reference for later
-        if (!string.IsNullOrWhiteSpace(mapMarker.MarkerIconName) && _markerIcons.TryGetValue(mapMarker.MarkerIconName, out Texture2D markerIconTexture))
-            mapMarker.MarkerIcon = markerIconTexture;
-
-        WMapMarkerFile mapMarkerFile = _markerFiles.FirstOrDefault(x => x.FullPath == UserMarkersFilePath);
-
-        mapMarkerFile?.Markers.Add(mapMarker);
-    }
-
-    public void RemoveUserMarker(string markerName)
-    {
-        if (!World.InGame)
-            return;
-
-        WMapMarkerFile mapMarkerFile = _markerFiles.FirstOrDefault(x => x.FullPath == UserMarkersFilePath);
-
-        if (mapMarkerFile == null)
-            return;
-
-        // Removal rewrites the whole file from memory, so it is only safe once the file actually
-        // loaded - a file that failed to load is held empty and non-editable, and writing that
-        // emptiness back would delete every marker still on disk.
-        if (!mapMarkerFile.IsEditable)
-        {
-            GameActions.Print(_world, TazLang.Get("user_markers_not_loaded"), Constants.HUE_WARN);
-            return;
-        }
-
-        // The file is rewritten from what should remain, and the in-memory list only follows once
-        // that write lands - a failed write would otherwise drop the marker from the map while
-        // leaving it on disk, and the next removal would not find it to retry.
-        var remaining = mapMarkerFile.Markers.Where(m => !m.Name.Equals(markerName, StringComparison.Ordinal)).ToList();
-
-        if (remaining.Count == mapMarkerFile.Markers.Count)
-            return;
-
-        try
-        {
-            using (var writer = new StreamWriter(UserMarkersFilePath, false))
-                foreach (WMapMarker m in remaining)
-                    writer.WriteLine(MarkerToCsvLine(m));
-        }
-        catch (Exception e)
-        {
-            Log.Error($"Error saving user marker: {e}");
-            GameActions.Print(_world, "Failed to save user markers", 32);
-
-            return;
-        }
-
-        // Removed in place: open marker gumps hold this very list, and swapping the reference
-        // would leave them editing a detached copy.
-        mapMarkerFile.Markers.RemoveAll(m => m.Name.Equals(markerName, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -2439,7 +1864,8 @@ public partial class WorldMapGump : ResizableGump
                     // Kept alongside Color: the serializer writes ColorName back out, so leaving it
                     // null turns a saved marker's colour into an empty field that reloads as white.
                     ColorName = splits[5],
-                    ZoomIndex = splits.Length == 7 ? int.Parse(splits[6]) : 3
+                    ZoomIndex = MapMarkerLine.ReadZoom(splits),
+                    Note = MapMarkerLine.ReadNote(splits)
                 };
             }
             catch (Exception ex)
@@ -3990,6 +3416,7 @@ public partial class WorldMapGump : ResizableGump
             // Right-click opens the context menu (base shows it). Remember the clicked map
             // location for EnhancedMap alerts and rebuild so the menu reflects current state.
             CanvasToWorld(x, y, out _lastAlertWorld.X, out _lastAlertWorld.Y);
+            AimMenu(x, y);
             BuildContextMenu();
         }
 
@@ -4010,6 +3437,9 @@ public partial class WorldMapGump : ResizableGump
 
         if (button == MouseButtonType.Left && !Keyboard.Alt && !Keyboard.Ctrl && !Keyboard.Shift)
         {
+            if (!allowTarget)
+                SelectClicked();
+
             if (x > 10 && x < 120 && y > 10 && y < 25)
             {
                 SDL.SDL_SetClipboardText($"{World.Player.X}, {World.Player.Y}, {World.Player.Z}");
@@ -4030,13 +3460,7 @@ public partial class WorldMapGump : ResizableGump
             {
                 CanvasToWorld(x, y, out int wX, out int wY);
 
-                WMapMarkerFile userFile = _markerFiles.Where(f => f.Name == USER_MARKERS_FILE).FirstOrDefault();
-                if (userFile == null)
-                    return;
-
-                UserMarkersGump existingGump = UIManager.GetGump<UserMarkersGump>();
-                existingGump?.Dispose();
-                new UserMarkersGump(World, wX, wY, userFile.Markers, mapIndex: _map.Index);
+                MakeUserMarker(wX, wY, _map.Index);
                 return;
             }
 
@@ -4345,6 +3769,10 @@ public partial class WorldMapGump : ResizableGump
             return base.OnMouseDoubleClick(x, y, button);
         }
 
+        // The first click has selected it
+        if (TargetAt(Mouse.Position) != null)
+            return true;
+
         switch (_doubleClickAction)
         {
             case WorldMapDoubleClickAction.ToggleFullscreen:
@@ -4358,18 +3786,6 @@ public partial class WorldMapGump : ResizableGump
         }
 
         return true;
-    }
-
-    private void SetDoubleClickAction(WorldMapDoubleClickAction action)
-    {
-        if (_doubleClickAction == action)
-        {
-            return;
-        }
-
-        _doubleClickAction = action;
-        SaveSettings();
-        BuildContextMenu();
     }
 
     private void ToggleFullscreen()
@@ -4429,65 +3845,18 @@ public partial class WorldMapGump : ResizableGump
     /// <returns>Marker</returns>
     internal static WMapMarker ParseMarker(string[] splits)
     {
-        var marker = new WMapMarker
-        {
-            X = int.Parse(Truncate(splits[0], 4)),
-            Y = int.Parse(Truncate(splits[1], 4)),
-            MapId = int.Parse(splits[2]),
-            Name = Truncate(splits[3], 25),
-            MarkerIconName = MarkerIconKey.Normalize(splits[4]),
-            Color = GetColor(Truncate(splits[5], 10)),
-            ColorName = Truncate(splits[5], 10),
-            ZoomIndex = splits.Length == 7 ? int.Parse(splits[6]) : 3
-        };
-
+        WMapMarker marker = MapMarkerLine.Parse(splits);
         marker.MarkerIcon = ResolveMarkerIcon(marker.MarkerIconName);
 
         return marker;
     }
 
     /// <summary>
-    /// Serialize a marker into the shared CSV line format used by both the user
-    /// markers (.usr) file and editable .csv marker files:
-    /// <c>X,Y,MapId,Name,Icon,Color,Zoom</c>. A marker with no meaningful zoom
-    /// (freshly created/edited markers default to 0) falls back to the legacy 4,
-    /// while real zoom values are preserved so a round-trip does not alter them.
-    /// </summary>
-    internal static string MarkerToCsvLine(WMapMarker m)
-    {
-        int zoom = m.ZoomIndex > 0 ? m.ZoomIndex : 4;
-        return $"{m.X},{m.Y},{m.MapId},{m.Name},{m.MarkerIconName},{m.ColorName},{zoom}";
-    }
-
-    /// <summary>
-    /// Truncate string to max length
-    /// </summary>
-    /// <param name="s">String</param>
-    /// <param name="maxLen">Max Length</param>
-    /// <returns>Truncated String</returns>
-    private static string Truncate(string s, int maxLen) => s.Length > maxLen ? s.Remove(maxLen) : s;
-
-    /// <summary>
-    /// Map Color name to Color in XNA
-    /// </summary>
-    private static readonly Dictionary<string, Color> _colorMap = new Dictionary<string, Color>
-        {
-            { "red", Color.Red },
-            { "green", Color.Green },
-            { "blue", Color.Blue },
-            { "purple", Color.Purple },
-            { "black", Color.Black },
-            { "yellow", Color.Yellow },
-            { "white", Color.White },
-            { "none", Color.Transparent },
-        };
-
-    /// <summary>
     /// Get Color for Texture by name
     /// </summary>
     /// <param name="name">Color name</param>
     /// <returns>Color in XNA (RGBA)</returns>
-    public static Color GetColor(string name) => _colorMap.TryGetValue(name, out Color color) ? color : Color.White;
+    public static Color GetColor(string name) => MapMarkerLine.GetColor(name);
 }
 
 #endregion

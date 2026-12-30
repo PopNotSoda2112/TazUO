@@ -63,7 +63,7 @@ public class MapPlacesTests
     public void Spots_KeepTheirMapsAndCoordinates()
     {
         Send(false, new Sent(3, MapPlaceKind.Dungeon, "Dungeon Doom"));
-        _places.Places.Single().Spots.Should().Equal(new MapPlaceSpot(1, 1623, 2562), new MapPlaceSpot(0, 40, 60000));
+        _places.Places.Single().Spots.Should().Equal(new MapPlaceSpot(1, 1623, 2562, "Sosaria"), new MapPlaceSpot(0, 40, 60000, "Luna"));
     }
 
     [Fact]
@@ -139,9 +139,13 @@ public class MapPlacesTests
             writer.WriteUInt8(1);
             writer.WriteUInt16BE(1623);
             writer.WriteUInt16BE(2562);
+            writer.WriteUInt8(7);
+            writer.WriteASCII("Sosaria", 7);
             writer.WriteUInt8(0);
             writer.WriteUInt16BE(40);
             writer.WriteUInt16BE(60000);
+            writer.WriteUInt8(4);
+            writer.WriteASCII("Luna", 4);
         }
 
         var reader = new StackDataReader(writer.BufferWritten);

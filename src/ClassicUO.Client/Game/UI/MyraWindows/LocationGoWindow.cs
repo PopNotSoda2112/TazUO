@@ -107,7 +107,7 @@ public sealed partial class LocationGoWindow : MyraControl
         _ = new LocationGoWindow(world, goTo, onClear, prefilledLocation);
     }
 
-    private bool ParsePoint(string text, out Point point)
+    private static bool ParsePoint(string text, out Point point)
     {
         point = Sextant.InvalidPoint;
 
@@ -122,6 +122,14 @@ public sealed partial class LocationGoWindow : MyraControl
         point.Y = y;
         return true;
     }
+
+    /// <summary>Reads a position, from a sextant or as plain coordinates</summary>
+    /// <param name="map">The map it is on</param>
+    /// <param name="text">What was typed</param>
+    /// <param name="location">The map coordinates</param>
+    /// <returns>Whether the text is a position.</returns>
+    internal static bool TryParseLocation(Map.Map map, string text, out Point location) =>
+        Sextant.Parse(map, text, out location) || ParsePoint(text.Trim(), out location);
 
     /// <summary>
     /// Re-parses the current input and updates the feedback line so the user can tell, as they type,
@@ -139,7 +147,7 @@ public sealed partial class LocationGoWindow : MyraControl
             return;
         }
 
-        bool valid = Sextant.Parse(_world.Map, text, out _location) || ParsePoint(text, out _location);
+        bool valid = TryParseLocation(_world.Map, text, out _location);
 
         if (valid)
         {

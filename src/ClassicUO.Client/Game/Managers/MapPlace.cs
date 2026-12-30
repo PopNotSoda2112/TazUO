@@ -39,7 +39,8 @@ public enum MapFilters
 /// <param name="Map">The map's number</param>
 /// <param name="X">The x coordinate</param>
 /// <param name="Y">The y coordinate</param>
-public readonly record struct MapPlaceSpot(byte Map, ushort X, ushort Y);
+/// <param name="Land">What players call the land it is in; several lands can share a map</param>
+public readonly record struct MapPlaceSpot(byte Map, ushort X, ushort Y, string Land);
 
 /// <summary>A place the player's character has discovered, or a hint of one</summary>
 /// <param name="Index">The server's number for it</param>

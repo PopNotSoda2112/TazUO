@@ -1023,7 +1023,7 @@ namespace ClassicUO.Game.Managers
                         Color = color == Color.Transparent
                             ? new MapColor { R = 255, G = 255, B = 255, A = 255 }
                             : new MapColor { R = color.R, G = color.G, B = color.B, A = color.A },
-                        IconName = marker.MarkerIconName
+                        IconName = UI.Gumps.MapPlaceIcons.IsPin(marker.MarkerIconName) ? null : marker.MarkerIconName
                     });
                 }
             }
