@@ -195,6 +195,65 @@ internal static class GumpHelpers
         }
     }
 
+    /// <summary>
+    /// Reads "scrollarea x y width height [wheelstep]". Everything up to "endscrollarea" goes in the list, placed from
+    /// its top left corner. Our server sends it only to clients that said they know it. Check boxes, radio buttons and
+    /// text fields don't belong in one: a gump's reply only includes those directly in the gump.
+    /// </summary>
+    private static bool TryCreateScrollArea(List<string> gparams, out SmoothScrollArea area)
+    {
+        area = null;
+
+        if (gparams.Count < 5
+            || !int.TryParse(gparams[1], out int x)
+            || !int.TryParse(gparams[2], out int y)
+            || !int.TryParse(gparams[3], out int width)
+            || !int.TryParse(gparams[4], out int height)
+            || width <= ScrollArea.SCROLLBAR_WIDTH
+            || height <= 0)
+            return false;
+
+        area = new SmoothScrollArea(x, y, width, height);
+
+        if (gparams.Count > 5 && int.TryParse(gparams[5], out int step) && step > 0)
+            area.ScrollStep = step;
+
+        return true;
+    }
+
+    /// <summary>Moves the controls added since a scrolling list began into it</summary>
+    private static void CloseScrollArea(Gump gump, ref SmoothScrollArea area, int start)
+    {
+        if (area == null)
+            return;
+
+        var content = new List<IGui>();
+
+        for (int i = start; i < gump.Children.Count; i++)
+            content.Add(gump.Children[i]);
+
+        // From the end, so taking each out of the gump doesn't shift the ones still to go
+        for (int i = content.Count - 1; i >= 0; i--)
+            gump.Children.RemoveAt(start + i);
+
+        foreach (IGui control in content)
+            area.Add(control);
+
+        area = null;
+    }
+
+    /// <summary>
+    /// Scales a list's content. The first child is its scroll bar, which keeps its size, so the list keeps the full room
+    /// for it.
+    /// </summary>
+    private static void ScaleContent(SmoothScrollArea area, double scale)
+    {
+        area.Width += Math.Max(0, ScrollArea.SCROLLBAR_WIDTH - (int)(ScrollArea.SCROLLBAR_WIDTH * scale));
+
+        for (int i = 1; i < area.Children.Count; i++)
+            area.Children[i].ApplyScale(scale);
+    }
+
     public static Gump CreateGump(
         World world,
         uint sender,
@@ -295,6 +354,10 @@ internal static class GumpHelpers
 
         // A plain gumppic from the entry just before, which a following tooltip can mark as a custom spell's picture
         Control lastServerControl = null;
+
+        // The scrolling list being filled, and the first of the gump's children that belongs in it
+        SmoothScrollArea scrollArea = null;
+        int scrollAreaStart = 0;
 
         for (int cnt = 0; cnt < cmdlen; cnt++)
         {
@@ -774,6 +837,18 @@ internal static class GumpHelpers
                 if (gparams.Count >= 3)
                     gump.Add(new GumpPic(gparams));
             }
+            else if (string.Equals(entry, "scrollarea", StringComparison.OrdinalIgnoreCase))
+            {
+                CloseScrollArea(gump, ref scrollArea, scrollAreaStart);
+
+                if (TryCreateScrollArea(gparams, out scrollArea))
+                {
+                    gump.Add(scrollArea, page);
+                    scrollAreaStart = gump.Children.Count;
+                }
+            }
+            else if (string.Equals(entry, "endscrollarea", StringComparison.OrdinalIgnoreCase))
+                CloseScrollArea(gump, ref scrollArea, scrollAreaStart);
             else if (string.Equals(entry, "togglelimitgumpscale", StringComparison.OrdinalIgnoreCase))
             {
                 // ??
@@ -798,6 +873,8 @@ internal static class GumpHelpers
                 Log.Warn($"Invalid Gump Command: \"{gparams[0]}\"");
         }
 
+        CloseScrollArea(gump, ref scrollArea, scrollAreaStart);
+
         gump.PacketGumpText = gumpTextBuilder.ToString();
 
         // Apply the single server gump scale option to every control on this server created gump.
@@ -808,6 +885,9 @@ internal static class GumpHelpers
             for (int i = 0; i < gump.Children.Count; i++)
             {
                 gump.Children[i].ApplyScale(serverGumpScale);
+
+                if (gump.Children[i] is SmoothScrollArea area)
+                    ScaleContent(area, serverGumpScale);
             }
         }
 

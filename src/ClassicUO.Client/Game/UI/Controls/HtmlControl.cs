@@ -226,6 +226,14 @@ namespace ClassicUO.Game.UI.Controls
 
         public override void OnMouseWheel(MouseEventType delta)
         {
+            // In a scrolling list the wheel belongs to the list, not to text that shows no scroll bar
+            if (!HasScrollbar && Parent is SmoothScrollArea)
+            {
+                base.OnMouseWheel(delta);
+
+                return;
+            }
+
             switch (delta)
             {
                 case MouseEventType.WheelScrollUp:
