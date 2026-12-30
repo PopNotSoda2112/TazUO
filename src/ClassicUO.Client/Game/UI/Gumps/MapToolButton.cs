@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using ClassicUO.Game.UI.Controls;
 using ClassicUO.Input;
 using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
@@ -9,7 +8,7 @@ using Microsoft.Xna.Framework.Graphics;
 namespace ClassicUO.Game.UI.Gumps;
 
 /// <summary>A button with a picture on the world map</summary>
-internal sealed class MapToolButton : Control
+internal sealed class MapToolButton : MapOverlay
 {
     private readonly Texture2D _icon;
     private readonly Action _onClick;
@@ -24,7 +23,6 @@ internal sealed class MapToolButton : Control
         _onClick = onClick;
         Width = Height = size;
         AcceptMouseInput = true;
-        WantUpdateSize = false;
     }
 
     /// <inheritdoc/>

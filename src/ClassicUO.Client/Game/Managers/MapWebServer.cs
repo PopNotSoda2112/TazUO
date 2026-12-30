@@ -1048,6 +1048,12 @@ namespace ClassicUO.Game.Managers
                 }
             }
 
+            foreach (MapMark mark in world.MapMarks.Marks)
+            {
+                if ((hidden & mark.Filter) == 0 && mark.Map == world.MapIndex)
+                    markers.Add(new MapMarker { X = mark.X, Y = mark.Y, Name = mark.Name, Color = ColorOf(mark.Filter) });
+            }
+
             return markers;
         }
 
@@ -1059,6 +1065,11 @@ namespace ClassicUO.Game.Managers
             MapFilters.Sights => new MapColor { R = 90, G = 200, B = 120, A = 255 },
             MapFilters.Services => new MapColor { R = 240, G = 200, B = 60, A = 255 },
             MapFilters.Travel => new MapColor { R = 90, G = 150, B = 255, A = 255 },
+            MapFilters.Homes => new MapColor { R = 120, G = 220, B = 220, A = 255 },
+            MapFilters.Bodies => new MapColor { R = 255, G = 60, B = 60, A = 255 },
+            MapFilters.Quests => new MapColor { R = 255, G = 225, B = 90, A = 255 },
+            MapFilters.Treasure => new MapColor { R = 255, G = 170, B = 40, A = 255 },
+            MapFilters.Party => new MapColor { R = 230, G = 130, B = 230, A = 255 },
             _ => new MapColor { R = 170, G = 170, B = 170, A = 255 }
         };
 

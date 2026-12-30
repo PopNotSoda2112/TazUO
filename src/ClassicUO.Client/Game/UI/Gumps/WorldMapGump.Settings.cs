@@ -29,12 +29,13 @@ public partial class WorldMapGump
     ]);
 
     private Widget BuildShowPage() => Page(
+    [
         Check("show_your_name", _showPlayerName, value => _showPlayerName = value),
         Check("show_your_healthbar", _showPlayerBar, value => _showPlayerBar = value),
         Check("show_your_coordinates", _showCoordinates, value => _showCoordinates = value),
         Check("show_mouse_coordinates", _showMouseCoordinates, value => _showMouseCoordinates = value),
         Check("show_sextant_coordinates", _showSextantCoordinates, value => _showSextantCoordinates = value),
-        Check("map_show_corpse", _showCorpse, value => _showCorpse = value),
+        .. World.MapMarks.IsSupported ? Array.Empty<Widget>() : [Check("map_show_corpse", _showCorpse, value => _showCorpse = value)],
         Check("show_resurrection_waypoints", _showResurrectionWaypoints, value => _showResurrectionWaypoints = value),
         Check("show_party_members", _showPartyMembers, value =>
         {
@@ -46,7 +47,7 @@ public partial class WorldMapGump
         Check("show_mobiles", _showMobiles, value => _showMobiles = value),
         Check("show_houses_boats", _showMultis, value => _showMultis = value),
         Check("map_show_grid", _showGridIfZoomed, value => _showGridIfZoomed = value)
-    );
+    ]);
 
     private Widget BuildNamesPage() => Page(
         FontChoice("map_player_name_font", _ttfFont, SetTtfFont),

@@ -39,6 +39,10 @@ public partial class WorldMapGump
     /// <param name="target">The target</param>
     internal void GoTo(MapTarget target)
     {
+        // It may have moved since it was listed
+        if (target.Mark != null && World.MapMarks.Find(target.Mark) is { } mark)
+            target = MapTarget.Of(mark);
+
         FreeView = true;
 
         if (target.Map != _map.Index)
@@ -48,13 +52,16 @@ public partial class WorldMapGump
         Select(target);
     }
 
-    /// <summary>Everything the search may find: known places and the player's own markers</summary>
+    /// <summary>Everything the search may find: known places, the server's marks and the player's own markers</summary>
     /// <param name="isOnlyMarkers">Whether to leave the places out</param>
     /// <returns>The targets, on all maps.</returns>
     internal IEnumerable<MapTarget> FindableTargets(bool isOnlyMarkers)
     {
         foreach (WMapMarker marker in UserMarkerFile?.Markers ?? [])
             yield return MapTarget.Of(marker);
+
+        foreach (MapMark mark in World.MapMarks.Marks)
+            yield return MapTarget.Of(mark);
 
         if (isOnlyMarkers)
             yield break;
@@ -116,6 +123,9 @@ public partial class WorldMapGump
             ? (TazLang.Get("map_waypoint_clear"), () => ChangeWaypoint(null, target))
             : (TazLang.Get("map_waypoint_set"), () => ChangeWaypoint(target, target));
 
+        foreach ((string, Action) button in PartyButtonsFor(target))
+            yield return button;
+
         if (target.Marker is not { } marker)
             yield break;
 
@@ -156,7 +166,9 @@ public partial class WorldMapGump
 
             if (mouse.X >= hit.Corner.X && mouse.X < hit.Corner.X + MapPlaceIcons.SIZE
                 && mouse.Y >= hit.Corner.Y && mouse.Y < hit.Corner.Y + MapPlaceIcons.SIZE)
-                return hit.Marker != null ? MapTarget.Of(hit.Marker) : MapTarget.Of(hit.Place!, hit.Place!.Spots[hit.Spot]);
+                return hit.Mark != null ? MapTarget.Of(hit.Mark)
+                    : hit.Marker != null ? MapTarget.Of(hit.Marker)
+                    : MapTarget.Of(hit.Place!, hit.Place!.Spots[hit.Spot]);
         }
 
         return null;
@@ -212,9 +224,10 @@ public partial class WorldMapGump
             return;
 
         const int OVERHANG = (MapPlaceIcons.RING_SIZE - MapPlaceIcons.SIZE) >> 1;
+        corner += OffsetOf(_card.Target.Mark);
         batcher.Draw(MapPlaceIcons.Ring, corner - new Vector2(OVERHANG, OVERHANG), ShaderHueTranslator.GetHueVector(0));
     }
 
-    /// <summary>An icon that was drawn: a spot of a place, or a marker</summary>
-    private readonly record struct MapHit(Vector2 Corner, MapPlace? Place, int Spot, WMapMarker? Marker);
+    /// <summary>An icon that was drawn: a spot of a place, a marker or a mark</summary>
+    private readonly record struct MapHit(Vector2 Corner, MapPlace? Place, int Spot, WMapMarker? Marker, MapMark? Mark);
 }

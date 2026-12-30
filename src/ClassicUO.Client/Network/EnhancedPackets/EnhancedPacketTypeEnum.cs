@@ -24,5 +24,8 @@ public enum EnhancedPacketType : ushort
     PaperMapLand = 0x4649,
 
     /// <summary>Also our own: places the character has discovered, for the world map</summary>
-    MapPlaces = 0x464A
+    MapPlaces = 0x464A,
+
+    /// <summary>Also our own: what the world map marks by itself, such as the character's house, and what the party shows</summary>
+    MapMarks = 0x464B
 }

@@ -93,9 +93,9 @@ public partial class WorldMapGump
         return true;
     }
 
-    private static WMapMarker NewMarker(int x, int y, int map) => new()
+    private static WMapMarker NewMarker(int x, int y, int map, string name = "") => new()
     {
-        Name = string.Empty,
+        Name = name,
         X = x,
         Y = y,
         MapId = map,
@@ -105,8 +105,8 @@ public partial class WorldMapGump
         ZoomIndex = DEFAULT_MARKER_ZOOM
     };
 
-    private void MakeUserMarker(int x, int y, int map) =>
-        MapMarkerWindow.Show(TazLang.Get("map_marker_add"), NewMarker(x, y, map), made =>
+    private void MakeUserMarker(int x, int y, int map, string name = "") =>
+        MapMarkerWindow.Show(TazLang.Get("map_marker_add"), NewMarker(x, y, map, MapMarkerLine.CleanName(name)), made =>
         {
             if (!TryChangeUserMarkers(World, markers => markers.Add(made)))
                 return false;
@@ -127,6 +127,7 @@ public partial class WorldMapGump
                 || !TryChangeUserMarkers(World, markers => markers[markers.IndexOf(marker)] = edited))
                 return false;
 
+            StopShowing(marker);
             SelectIfOpen(edited);
 
             return true;
@@ -137,7 +138,12 @@ public partial class WorldMapGump
         string.Format(TazLang.Get("map_marker_remove_question"), marker.Name),
         isConfirmed =>
         {
-            if (isConfirmed && TryChangeUserMarkers(World, markers => markers.Remove(marker)) && !IsDisposed)
+            if (!isConfirmed || !TryChangeUserMarkers(World, markers => markers.Remove(marker)))
+                return;
+
+            StopShowing(marker);
+
+            if (!IsDisposed)
                 Select(null);
         },
         TazLang.Get("map_marker_remove")

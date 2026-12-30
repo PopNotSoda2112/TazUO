@@ -103,6 +103,20 @@ internal static class MapPlaceIcons
         _ => "mapplace-unknown.png"
     });
 
+    /// <summary>The picture for a kind of mark</summary>
+    /// <param name="kind">The kind</param>
+    /// <returns>A shared texture; don't dispose it.</returns>
+    public static Texture2D Get(MapMarkKind kind) => Load(kind switch
+    {
+        MapMarkKind.House => "mapplace-house.png",
+        MapMarkKind.Boat => "mapplace-boat.png",
+        MapMarkKind.Body => "mapplace-body.png",
+        MapMarkKind.Quest => "mapplace-quest.png",
+        MapMarkKind.Treasure => "mapplace-treasure.png",
+        MapMarkKind.Wreck => "mapplace-wreck.png",
+        _ => "mapplace-party.png"
+    });
+
     private static Texture2D Load(string name)
     {
         ExternalImageLoader.Instance.TryGetEmbeddedTexture(name, out Texture2D texture);

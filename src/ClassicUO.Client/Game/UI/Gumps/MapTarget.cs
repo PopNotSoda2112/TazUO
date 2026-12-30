@@ -28,6 +28,9 @@ internal sealed record MapTarget(string Name, int Map, int X, int Y)
     /// <summary>The player's own marker, if it is one</summary>
     public WorldMapGump.WMapMarker? Marker { get; private init; }
 
+    /// <summary>The server's mark, if it is one</summary>
+    public MapMark? Mark { get; private init; }
+
     /// <summary>One spot of a place</summary>
     /// <param name="place">The place</param>
     /// <param name="spot">The spot</param>
@@ -41,12 +44,19 @@ internal sealed record MapTarget(string Name, int Map, int X, int Y)
     public static MapTarget Of(WorldMapGump.WMapMarker marker) =>
         new(marker.Name ?? string.Empty, marker.MapId, marker.X, marker.Y) { Marker = marker };
 
-    /// <summary>What it is: a kind of place, or a marker</summary>
+    /// <summary>Something the server marks</summary>
+    /// <param name="mark">The mark</param>
+    /// <returns>The target.</returns>
+    public static MapTarget Of(MapMark mark) => new(mark.Name, mark.Map, mark.X, mark.Y) { Mark = mark, Land = mark.Land };
+
+    /// <summary>What it is: a kind of place, a marker or a mark</summary>
     /// <returns>A few words, with the land if that is known.</returns>
     public string DescribeKind()
     {
         string kind = Marker != null
             ? TazLang.Get("map_kind_marker")
+            : Mark != null
+            ? string.Format(TazLang.Get(KeyOf(Mark.Kind)), Mark.From)
             : Place is { Kind: not MapPlaceKind.Unknown } place ? TazLang.Get(KeyOf(place.Kind)) : string.Empty;
 
         return kind.Length > 0 && Land.Length > 0 ? $"{kind}, {Land}" : kind + Land;
@@ -72,6 +82,17 @@ internal sealed record MapTarget(string Name, int Map, int X, int Y)
     /// <returns>0 for east, then clockwise to 7 for northeast.</returns>
     internal static int DirectionOf(int offsetX, int offsetY) =>
         ((int)Math.Round(Math.Atan2(offsetY, offsetX) / (Math.PI / 4)) + _directions.Length) % _directions.Length;
+
+    private static string KeyOf(MapMarkKind kind) => kind switch
+    {
+        MapMarkKind.House => "map_kind_house",
+        MapMarkKind.Boat => "map_kind_boat",
+        MapMarkKind.Body => "map_kind_body",
+        MapMarkKind.Quest => "map_kind_quest",
+        MapMarkKind.Treasure => "map_kind_treasure",
+        MapMarkKind.Wreck => "map_kind_wreck",
+        _ => "map_kind_party"
+    };
 
     private static string KeyOf(MapPlaceKind kind) => kind switch
     {

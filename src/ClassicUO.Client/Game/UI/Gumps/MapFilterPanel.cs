@@ -21,6 +21,15 @@ internal sealed class MapFilterPanel : MapDropPanel
         (MapFilters.Unexplored, MapPlaceKind.Unknown, "map_filter_unexplored")
     ];
 
+    private static readonly (MapFilters Filter, MapMarkKind Icon, string Text)[] _markFilters =
+    [
+        (MapFilters.Homes, MapMarkKind.House, "map_filter_homes"),
+        (MapFilters.Bodies, MapMarkKind.Body, "map_filter_bodies"),
+        (MapFilters.Quests, MapMarkKind.Quest, "map_filter_quests"),
+        (MapFilters.Treasure, MapMarkKind.Treasure, "map_filter_treasure"),
+        (MapFilters.Party, MapMarkKind.Party, "map_filter_party")
+    ];
+
     private readonly WorldMapGump _map;
     private readonly int _rows;
 
@@ -40,6 +49,9 @@ internal sealed class MapFilterPanel : MapDropPanel
 
         foreach ((MapFilters filter, MapPlaceKind icon, string text) in _filters)
             AddRow(ref rows, CreateFilterRow(filter, icon, text));
+
+        foreach ((MapFilters filter, MapMarkKind icon, string text) in _markFilters)
+            AddRow(ref rows, CreateMarkRow(filter, icon, text));
 
         AddRow(ref rows, new MapFilterRow(
             MapPlaceIcons.Mine,
@@ -84,6 +96,14 @@ internal sealed class MapFilterPanel : MapDropPanel
             _map.ShowsUserMarkers = !isEverythingShown;
         },
         static () => string.Empty
+    );
+
+    private MapFilterRow CreateMarkRow(MapFilters filter, MapMarkKind icon, string text) => new(
+        MapPlaceIcons.Get(icon),
+        TazLang.Get(text),
+        () => (WorldMapGump.HiddenPlaces & filter) == 0,
+        () => WorldMapGump.HiddenPlaces ^= filter,
+        () => _map.World.MapMarks.Count(filter).ToString()
     );
 
     private MapFilterRow CreateFilterRow(MapFilters filter, MapPlaceKind icon, string text) => new(
