@@ -1,0 +1,177 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using ClassicUO.Configuration;
+using ClassicUO.LegionScripting;
+using ClassicUO.LegionScripting.Steps;
+using FluentAssertions;
+using IronPython.Hosting;
+using Microsoft.Scripting.Hosting;
+using Xunit;
+
+namespace ClassicUO.UnitTests.LegionScripting.Steps;
+
+public class StepScriptTests
+{
+    private static readonly StepScriptWords _words = new(step => step.Kind + "\nraise", "No {0} left", "{0} gone", "No way", "Dead");
+
+    public static TheoryData<ScriptStepKind, StepAim> Everything()
+    {
+        var all = new TheoryData<ScriptStepKind, StepAim>();
+
+        foreach (ScriptStepKind kind in Enum.GetValues<ScriptStepKind>())
+            foreach (StepAim aim in Enum.GetValues<StepAim>())
+                all.Add(kind, aim);
+
+        return all;
+    }
+
+    [Theory]
+    [MemberData(nameof(Everything))]
+    public void EveryStepRuns(ScriptStepKind kind, StepAim aim)
+    {
+        ScriptStep step = Step(kind, aim);
+        FakeScriptApi api = Run(new ScriptSteps { Steps = [step] });
+
+        api.Calls.Should().NotContain(call => call.StartsWith("SysMsg"));
+    }
+
+    [Fact]
+    public void EveryCommandExists()
+    {
+        IEnumerable<string> used = Enum.GetValues<ScriptStepKind>()
+            .SelectMany(kind => Enum.GetValues<StepAim>().Select(aim => Step(kind, aim)))
+            .Concat(StepScriptWriter.Voices.Keys.Select(voice => new ScriptStep { Kind = ScriptStepKind.Say, Voice = voice }))
+            .SelectMany(step => Regex.Matches(StepScriptWriter.Write(new ScriptSteps { Steps = [step] }, _words), @"\bAPI\.(\w+)"))
+            .Select(match => match.Groups[1].Value)
+            .Distinct();
+        HashSet<string> known = [.. typeof(LegionAPI).GetMembers(BindingFlags.Public | BindingFlags.Instance).Select(member => member.Name)];
+        known.UnionWith(typeof(LegionAPI).GetNestedTypes().Select(type => type.Name));
+
+        used.Should().BeSubsetOf(known);
+    }
+
+    [Fact]
+    public void MiningRunsInOrder()
+    {
+        FakeScriptApi api = Run(new ScriptSteps
+        {
+            Rounds = 2,
+            Steps =
+            [
+                new ScriptStep { Kind = ScriptStepKind.Use, Aim = StepAim.AnyOfKind, Graphic = 0xE86, Hue = 5, Name = "pickaxe" },
+                new ScriptStep { Kind = ScriptStepKind.TargetSpot, Aim = StepAim.SameDirection, Offset = new StepSpot(0, -1, 0), Seconds = 5 },
+                new ScriptStep { Kind = ScriptStepKind.Wait, Seconds = 1.5 }
+            ]
+        });
+
+        string[] round =
+        [
+            $"FindType(3718, {FakeStepWorld.PACK}, 5)", $"UseObject({FakeStepWorld.PICKAXE}, False)", "TargetLandRel(0, -1)", "Pause(1.5)", "Pause(0.25)"
+        ];
+        api.Calls.Should().Equal([.. round, .. round]);
+    }
+
+    [Fact]
+    public void EndlessScriptGoesOnUntilStopped() =>
+        Run(new ScriptSteps { Rounds = 0, Steps = [new ScriptStep { Kind = ScriptStepKind.Say, Voice = "say", Text = "hi" }] })
+            .Calls.Count(call => call == "Msg(hi)").Should().Be(3);
+
+    [Fact]
+    public void StopsWhenTheItemsRunOut()
+    {
+        var api = new FakeScriptApi { HasItems = false };
+        Run(
+            new ScriptSteps
+            {
+                Rounds = 0,
+                Steps = [Step(ScriptStepKind.Use, StepAim.AnyOfKind), new ScriptStep { Kind = ScriptStepKind.Say, Text = "still going" }]
+            },
+            api
+        );
+
+        api.Calls[^1].Should().Be("SysMsg(No pick{0} \"axe\" left)");
+        api.Calls.Should().NotContain(call => call.StartsWith("Msg"));
+    }
+
+    [Fact]
+    public void WindowAnswersArriveWhole() =>
+        Run(new ScriptSteps { Steps = [Step(ScriptStepKind.WindowButton, StepAim.ThisOne)] })
+            .Calls.Should().Contain("ReplyGump(3, 4026531841, -1+7, 4=a\"b\\c\né)");
+
+    [Fact]
+    public void StepsComeBackFromTheirFile()
+    {
+        ScriptSteps steps = Everyone();
+        string code = StepScriptWriter.Write(steps, _words);
+        string file = StepScriptFile.Join(code, steps);
+
+        StepScriptFile.HasSteps(file.Split('\n')).Should().BeTrue();
+        StepScriptFile.Read(file)!.Should().BeEquivalentTo(steps);
+        StepScriptFile.Read(file.Replace("\n", "\r\n")).Should().NotBeNull("other editors change line ends");
+        StepScriptFile.Read(file.Replace("API.Dismount", "API.Mount")).Should().BeNull("the code was changed by hand");
+        StepScriptFile.Read(code).Should().BeNull();
+        StepScriptFile.Read(file[..^40]).Should().BeNull("half a file is no script");
+        Execute(file, new FakeScriptApi());
+    }
+
+    [Fact]
+    public void EveryDescriptionHasItsText()
+    {
+        Dictionary<string, string> texts = LangIniSerializer.ReadEmbedded();
+
+        // Without a language loaded, a text without parts is its key; one with parts is empty
+        foreach (ScriptStepKind kind in Enum.GetValues<ScriptStepKind>())
+            foreach (StepAim aim in Enum.GetValues<StepAim>())
+                StepDescriber.Describe(Step(kind, aim)).Should().NotBe(kind.ToString());
+
+        foreach (string voice in StepScriptWriter.Voices.Keys)
+            texts.Should().ContainKey("scriptsteps_do_say_" + voice);
+    }
+
+    private static ScriptSteps Everyone() => new()
+    {
+        Rounds = 4,
+        Steps = [.. Enum.GetValues<ScriptStepKind>().Select(kind => Step(kind, StepAim.AnyOfKind))]
+    };
+
+    private static ScriptStep Step(ScriptStepKind kind, StepAim aim) => new()
+    {
+        Kind = kind,
+        Aim = aim,
+        Serial = FakeStepWorld.PICKAXE,
+        Graphic = 0xE86,
+        Hue = 5,
+        Name = "pick{0} \"axe\"",
+        Text = kind == ScriptStepKind.Say ? "line\n\"two\" \\ é \u2028" : "primary",
+        Voice = "partymsg",
+        Seconds = 0.1,
+        Button = 3,
+        Window = 0xF0000001,
+        Switches = [uint.MaxValue, 7],
+        Entries = [new StepEntry(4, "a\"b\\c\né")],
+        Destination = FakeStepWorld.CHEST,
+        Spot = new StepSpot(3000, 2000, -15),
+        Offset = new StepSpot(-1, 2, 0),
+        Path = [new StepSpot(4, 4, 0), new StepSpot(10, 10, 0)]
+    };
+
+    private static FakeScriptApi Run(ScriptSteps steps, FakeScriptApi? api = null)
+    {
+        api ??= new FakeScriptApi();
+        Execute(StepScriptWriter.Write(steps, _words), api);
+
+        return api;
+    }
+
+    private static void Execute(string code, FakeScriptApi api)
+    {
+        ScriptEngine engine = Python.CreateEngine();
+        ScriptScope scope = engine.CreateScope();
+        engine.GetBuiltinModule().SetVariable("API", api);
+        engine.Execute(code.Replace("import API\n", "\n"), scope);
+    }
+}

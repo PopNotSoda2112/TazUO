@@ -122,6 +122,7 @@ public class ScriptManagerWindow : MyraControl
             _pendingReload = false;
             LegionScripting.LegionScripting.LoadScriptsFromFile();
             RebuildScriptList();
+            ScriptStepsWindow.RefreshList();
         }
     }
 
@@ -196,7 +197,7 @@ public class ScriptManagerWindow : MyraControl
         ShowContextMenu(
             (TazLang.Get("scriptmanager_refresh", "Refresh"),                    () => _pendingReload = true),
             (TazLang.Get("scriptmanager_publicbrowser", "Public Script Browser"),      ScriptBrowser.Show),
-            (TazLang.Get("scriptmanager_scriptrecording", "Script Recording"),           () => UIManager.Add(new ScriptRecordingGump())),
+            (TazLang.Get("scriptmanager_scriptrecording", "Script Recording"),           () => ScriptStepsWindow.Show(World.Instance)),
             (TazLang.Get("scriptmanager_scriptinginfo", "Scripting Info"),             ScriptingInfoGump.Show),
             (TazLang.Get("scriptmanager_persistentvars", "Persistent Variables"),       PersistentVarsWindow.Show),
             (TazLang.Get("scriptmanager_runningscripts", "Running Scripts"),           RunningScriptsWindow.Show),

@@ -176,7 +176,7 @@ namespace ClassicUO.Game.UI.Gumps
                 0x098D,
                 0x098D,
                 0x098D,
-                TazLang.Get("topbargump_legionscript", "Legion Script"),
+                TazLang.Get("topbargump_scripts"),
                 1,
                 true,
                 0,
