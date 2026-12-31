@@ -17,13 +17,16 @@ public sealed class ScriptStepDetails : VerticalStackPanel
     private const float LONGEST_WAIT = 3600;
     private const int MOST_ITEMS = 60000;
 
+    private const int MOST_TIMES = 10000;
+
     private static readonly StepCheck[] _checks = Enum.GetValues<StepCheck>();
+    private static readonly StepRepeat[] _repeats = Enum.GetValues<StepRepeat>();
 
     private readonly StepEditor _editor;
     private readonly World _world;
     private readonly GameStepWorld _things;
     private ScriptStep? _shown;
-    private (StepAim Aim, uint Serial, uint Destination, bool ToBackpack, StepSpot Spot, StepCheck Check) _shownWith;
+    private (StepAim Aim, uint Serial, uint Destination, bool ToBackpack, StepSpot Spot, StepCheck Check, StepRepeat Repeat) _shownWith;
     private bool _wasRecording;
     private Action<object>? _pick;
 
@@ -44,7 +47,7 @@ public sealed class ScriptStepDetails : VerticalStackPanel
     public void Refresh()
     {
         ScriptStep? step = _editor.IsRecording ? null : _editor.Step;
-        var with = step == null ? default : (step.Aim, step.Serial, step.Destination, step.ToBackpack, step.Spot, step.Check);
+        var with = step == null ? default : (step.Aim, step.Serial, step.Destination, step.ToBackpack, step.Spot, step.Check, step.Repeat);
 
         if (ReferenceEquals(step, _shown) && with == _shownWith && _wasRecording == _editor.IsRecording && Widgets.Count > 0)
             return;
@@ -173,7 +176,24 @@ public sealed class ScriptStepDetails : VerticalStackPanel
                 break;
 
             case ScriptStepKind.If:
-                AddCondition(step);
+                AddLabelled("scriptsteps_check", CheckChoice(step));
+                AddCheckFields(step);
+                Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_add_otherwise"), _editor.AddOtherwise));
+
+                break;
+
+            case ScriptStepKind.Loop:
+                AddLoop(step);
+
+                break;
+
+            case ScriptStepKind.EndLoop:
+                Say("scriptsteps_endloop");
+
+                break;
+
+            case ScriptStepKind.LeaveLoop:
+                Say("scriptsteps_leaveloop");
 
                 break;
 
@@ -189,23 +209,43 @@ public sealed class ScriptStepDetails : VerticalStackPanel
         }
     }
 
-    private void AddCondition(ScriptStep step)
+    private void AddLoop(ScriptStep step)
+    {
+        AddLabelled("scriptsteps_repeat", Choice(_repeats, step.Repeat, "scriptsteps_repeat_", repeat => step.Repeat = repeat));
+
+        if (StepConditions.IsOn(step))
+        {
+            Widgets.Add(CheckChoice(step));
+            AddCheckFields(step);
+            Say(step.Repeat == StepRepeat.While ? "scriptsteps_loop_while" : "scriptsteps_loop_until");
+
+            return;
+        }
+
+        var times = new IntegerInputBox { MinValue = 1, MaxValue = MOST_TIMES, Width = NUMBER_WIDTH, Value = step.Times };
+        times.ValueChanged += (_, args) => _editor.Do(() => step.Times = args.NewValue, times);
+        AddLabelled("scriptsteps_times", times);
+    }
+
+    private ComboView CheckChoice(ScriptStep step) =>
+        Choice(_checks, step.Check, "scriptsteps_check_", check => StepConditions.Choose(step, check));
+
+    private ComboView Choice<T>(T[] values, T chosen, string label, Action<T> change) where T : struct, Enum
     {
         var choice = new ComboView { Width = TEXT_WIDTH };
 
-        foreach (StepCheck check in _checks)
-            choice.ListView.Widgets.Add(new Label { Text = TazLang.Get("scriptsteps_check_" + check.ToString().ToLowerInvariant()) });
+        foreach (T value in values)
+            choice.ListView.Widgets.Add(new Label { Text = TazLang.Get(label + value.ToString().ToLowerInvariant()) });
 
-        choice.ListView.SelectedIndex = Array.IndexOf(_checks, step.Check);
+        int before = Array.IndexOf(values, chosen);
+        choice.ListView.SelectedIndex = before;
         choice.ListView.SelectedIndexChanged += (_, _) =>
         {
-            if (choice.ListView.SelectedIndex is { } index && _checks[index] != step.Check)
-                Later(() => _editor.Do(() => StepConditions.Choose(step, _checks[index])));
+            if (choice.ListView.SelectedIndex is { } index && index != before)
+                Later(() => _editor.Do(() => change(values[index])));
         };
 
-        AddLabelled("scriptsteps_check", choice);
-        AddCheckFields(step);
-        Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_add_otherwise"), _editor.AddOtherwise));
+        return choice;
     }
 
     private void AddCheckFields(ScriptStep step)
@@ -222,12 +262,12 @@ public sealed class ScriptStepDetails : VerticalStackPanel
 
         if (StepConditions.Compares(step.Check))
         {
-            AddEither("scriptsteps_below", "scriptsteps_from", step.Below, below => step.Below = below);
+            AddEither(step, "scriptsteps_below", "scriptsteps_from", step.Below, below => step.Below = below);
             AddLevel(step, null);
         }
         else
         {
-            AddEither("scriptsteps_so", "scriptsteps_not_so", !step.Not, so => step.Not = !so);
+            AddEither(step, "scriptsteps_so", "scriptsteps_not_so", !step.Not, so => step.Not = !so);
 
             if (step.Check == StepCheck.EnemyNear)
                 AddLevel(step, "scriptsteps_tiles");
@@ -243,10 +283,10 @@ public sealed class ScriptStepDetails : VerticalStackPanel
         }
     }
 
-    private void AddEither(string first, string second, bool isFirst, Action<bool> change)
+    private void AddEither(ScriptStep step, string first, string second, bool isFirst, Action<bool> change)
     {
         var choice = new RadioGroup<bool>(
-            TazLang.Get("scriptsteps_when"),
+            TazLang.Get(step.Kind == ScriptStepKind.If ? "scriptsteps_when" : step.Repeat == StepRepeat.While ? "scriptsteps_when_while" : "scriptsteps_when_until"),
             isFirst,
             new RadioOption<bool>(true, TazLang.Get(first)),
             new RadioOption<bool>(false, TazLang.Get(second))
@@ -336,7 +376,7 @@ public sealed class ScriptStepDetails : VerticalStackPanel
     private void AddPick(ScriptStep step) => Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_pick"), () => Pick(step, picked =>
     {
         // Only items can be counted
-        if (picked is Entity target && (step.Kind != ScriptStepKind.If || target is Item))
+        if (picked is Entity target && (!StepConditions.IsOn(step) || target is Item))
             StepRecorder.PointAt(step, target.Serial, _things);
     })));
 

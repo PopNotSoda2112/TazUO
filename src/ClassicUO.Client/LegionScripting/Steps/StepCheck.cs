@@ -1,7 +1,7 @@
 #nullable enable
 namespace ClassicUO.LegionScripting.Steps;
 
-/// <summary>What an <see cref="ScriptStepKind.If"/> step looks at. Saved by name, like <see cref="ScriptStepKind"/>.</summary>
+/// <summary>What the condition of a step looks at. Saved by name, like <see cref="ScriptStepKind"/>.</summary>
 public enum StepCheck
 {
     /// <summary>The player's hit points</summary>

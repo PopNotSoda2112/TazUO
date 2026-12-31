@@ -64,7 +64,9 @@ public sealed class ScriptStepRow : HorizontalStackPanel
 
         // A width counts the margin
         _picture.Width = PICTURE_SIZE + indent;
-        bool hasPicture = step.Kind == ScriptStepKind.If ? step.Check == StepCheck.Carrying : step.Aim is StepAim.ThisOne or StepAim.AnyOfKind;
+        bool hasPicture = StepBlocks.Opens(step)
+            ? StepConditions.IsOn(step) && step.Check == StepCheck.Carrying
+            : step.Aim is StepAim.ThisOne or StepAim.AnyOfKind;
         ShowPicture(hasPicture ? step.Graphic : (ushort)0, step.Hue);
     }
 

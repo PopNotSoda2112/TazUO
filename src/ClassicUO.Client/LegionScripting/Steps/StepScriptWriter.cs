@@ -25,6 +25,12 @@ public static class StepScriptWriter
                     return
                 API.Pause(0.05)
 
+        def again():
+            settle()
+            API.Pause(0.25)
+            if API.Player.IsDead:
+                raise Halt(DEAD)
+
         def carried(graphic, hue, name):
             item = API.FindType(graphic, API.Backpack, hue=hue) or API.FindType(graphic, API.Player.Serial, hue=hue)
             if not item:
@@ -86,7 +92,7 @@ public static class StepScriptWriter
         var code = new StringBuilder();
         code.Append("import API\n\n");
         code.Append($"NONE_LEFT = {Quote(words.NoneLeft)}\nNOT_FOUND = {Quote(words.NotFound)}\n");
-        code.Append($"NO_WAY = {Quote(words.NoWay)}\n\n");
+        code.Append($"NO_WAY = {Quote(words.NoWay)}\nDEAD = {Quote(words.Dead)}\nUNSET = {Quote(words.Unset)}\n\n");
         code.Append(HELPERS.ReplaceLineEndings("\n")).Append('\n').Append(StepConditions.HELPERS.ReplaceLineEndings("\n"));
         code.Append("\ndef run_steps():\n");
 
@@ -94,7 +100,7 @@ public static class StepScriptWriter
 
         code.Append("    return\n\ntry:\n");
         code.Append(script.Rounds > 0 ? $"    for turn in range({script.Rounds}):\n" : "    while not API.StopRequested:\n");
-        code.Append($"        if API.Player.IsDead:\n            raise Halt({Quote(words.Dead)})\n");
+        code.Append("        if API.Player.IsDead:\n            raise Halt(DEAD)\n");
         code.Append("        run_steps()\n        settle()\n        API.Pause(0.25)\n");
         code.Append("except Halt as reason:\n    API.SysMsg(str(reason), 32)\n");
 
@@ -112,7 +118,16 @@ public static class StepScriptWriter
             string margin = new(' ', INDENT * (depth + 1));
             code.Append(margin).Append($"# {i + 1}. {OneLine(words.Describe(step))}\n");
 
-            foreach (string line in step.Kind == ScriptStepKind.Stop ? [$"raise Halt({Quote(words.Stopped(i + 1))})"] : Lines(step))
+            IEnumerable<string> lines = step.Kind switch
+            {
+                ScriptStepKind.Stop => [$"raise Halt({Quote(words.Stopped(i + 1))})"],
+                ScriptStepKind.EndLoop => EndLoop(steps[StepBlocks.Start(steps, i)]),
+                // Python doesn't take a break anywhere else
+                ScriptStepKind.LeaveLoop when StepBlocks.IsInLoop(steps, i) => ["again()", "break"],
+                _ => Lines(step)
+            };
+
+            foreach (string line in lines)
                 code.Append(margin).Append(line).Append('\n');
         }
     }
@@ -144,8 +159,21 @@ public static class StepScriptWriter
         // Python wants a line inside, and there may be no step there
         ScriptStepKind.If => [$"if {StepConditions.Write(step)}:", "    pass"],
         ScriptStepKind.Otherwise => ["else:", "    pass"],
+        ScriptStepKind.Loop => [Loop(step)],
         _ => ["pass"]
     };
+
+    private static string Loop(ScriptStep step) => step.Repeat switch
+    {
+        StepRepeat.Times => $"for turn in range({Math.Max(step.Times, 1)}):",
+        StepRepeat.While => $"while {StepConditions.Write(step)}:",
+        _ => "while True:"
+    };
+
+    // Still inside the loop. The pause in again() also lets the script be stopped.
+    private static IEnumerable<string> EndLoop(ScriptStep loop) => loop.Repeat == StepRepeat.Until
+        ? ["    again()", $"    if {StepConditions.Write(loop)}:", "        break"]
+        : ["    again()"];
 
     private static string Thing(ScriptStep step) => step.Aim switch
     {
@@ -274,6 +302,7 @@ public static class StepScriptWriter
 /// <param name="NotFound">Said when an item or creature is gone; {0} is its name</param>
 /// <param name="NoWay">Said when a spot can't be reached</param>
 /// <param name="Dead">Said when the player has died</param>
+/// <param name="Unset">Said when a condition has nothing to look for</param>
 /// <param name="Stopped">Said when a <see cref="ScriptStepKind.Stop"/> step ends the script, by its number</param>
 public sealed record StepScriptWords(
     Func<ScriptStep, string> Describe,
@@ -281,5 +310,6 @@ public sealed record StepScriptWords(
     string NotFound,
     string NoWay,
     string Dead,
+    string Unset,
     Func<int, string> Stopped
 );

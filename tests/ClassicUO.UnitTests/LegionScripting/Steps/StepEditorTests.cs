@@ -127,7 +127,7 @@ public class StepEditorTests
         {
             _editor.Choose(random.Next(_editor.Script.Steps.Count));
 
-            switch (random.Next(_editor.Script.Steps.Count > 40 ? 5 : 8))
+            switch (random.Next(_editor.Script.Steps.Count > 40 ? 5 : 9))
             {
                 case 0 or 1: _editor.Remove(); break;
                 case 2: _editor.Move(true); break;
@@ -135,6 +135,7 @@ public class StepEditorTests
                 case 4: _editor.Undo(); break;
                 case 5: AddIf(); break;
                 case 6: _editor.AddOtherwise(); break;
+                case 7: _editor.Add(Marker(ScriptStepKind.Loop)); break;
                 default: _editor.Repeat(); break;
             }
 
@@ -153,6 +154,44 @@ public class StepEditorTests
         _editor.Open(new ScriptSteps { Steps = [.. broken] });
 
         Order().Should().Be("[|[]]");
+
+        _editor.Open(new ScriptSteps
+        {
+            Steps =
+            [
+                Marker(ScriptStepKind.Loop), Marker(ScriptStepKind.Otherwise), Marker(ScriptStepKind.EndIf), Marker(ScriptStepKind.If),
+                Marker(ScriptStepKind.EndLoop)
+            ]
+        });
+        Order().Should().Be("([])");
+
+        _editor.Open(new ScriptSteps
+        {
+            Steps =
+            [
+                Marker(ScriptStepKind.Loop), Marker(ScriptStepKind.If), Marker(ScriptStepKind.EndLoop), new ScriptStep { Text = "x" }
+            ]
+        });
+        Order().Should().Be("([])x", "the step below stays outside");
+    }
+
+    [Fact]
+    public void ALoopKeepsItsPartsTogether()
+    {
+        _editor.Choose(0);
+        _editor.Add(Marker(ScriptStepKind.Loop));
+        AddIf();
+        Order().Should().Be("a([])bc");
+        StepBlocks.IsInLoop(_editor.Script.Steps, 3).Should().BeTrue("the if is inside the loop");
+        StepBlocks.IsInLoop(_editor.Script.Steps, 5).Should().BeFalse();
+        StepBlocks.IsInLoop(_editor.Script.Steps, 1).Should().BeFalse();
+        _editor.Choose(1);
+        _editor.AddOtherwise();
+        _editor.Move(true);
+        Order().Should().Be("ab([])c", "a loop has no otherwise");
+        _editor.Choose(5);
+        _editor.Remove();
+        Order().Should().Be("ab[]c");
     }
 
     private void AddIf() => _editor.Add(Marker(ScriptStepKind.If));
@@ -166,6 +205,8 @@ public class StepEditorTests
         ScriptStepKind.If => "[",
         ScriptStepKind.Otherwise => "|",
         ScriptStepKind.EndIf => "]",
+        ScriptStepKind.Loop => "(",
+        ScriptStepKind.EndLoop => ")",
         _ => step.Text
     }));
 }

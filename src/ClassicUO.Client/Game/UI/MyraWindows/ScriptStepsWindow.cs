@@ -27,6 +27,7 @@ public sealed class ScriptStepsWindow : MyraControl
 {
     private const int LIST_WIDTH = 190;
     private const int DETAILS_WIDTH = 270;
+    private const int LOOP_TIMES = 10;
     private const int SAVE_SIZE_AFTER = 350;
     private const int MOST_ROUNDS = 100000;
     private static readonly Point _defaultSize = new(1030, 570);
@@ -207,6 +208,8 @@ public sealed class ScriptStepsWindow : MyraControl
             new MyraButton(TazLang.Get("scriptsteps_add_wait"), () => Add(new ScriptStep { Kind = ScriptStepKind.Wait, Seconds = 1 })),
             new MyraButton(TazLang.Get("scriptsteps_add_say"), () => Add(new ScriptStep { Kind = ScriptStepKind.Say, Voice = "say" })),
             new MyraButton(TazLang.Get("scriptsteps_add_if"), AddIf),
+            new MyraButton(TazLang.Get("scriptsteps_add_loop"), AddLoop),
+            new MyraButton(TazLang.Get("scriptsteps_add_leaveloop"), AddLeaveLoop),
             new MyraButton(TazLang.Get("scriptsteps_add_stop"), () => Add(new ScriptStep { Kind = ScriptStepKind.Stop }))
         ), 1, 0, colspan: 2);
         _stepPart.AddWidget(_steps, 2, 0);
@@ -306,8 +309,25 @@ public sealed class ScriptStepsWindow : MyraControl
         Add(step);
     }
 
+    private void AddLoop()
+    {
+        var step = new ScriptStep { Kind = ScriptStepKind.Loop, Times = LOOP_TIMES };
+        StepConditions.Choose(step, StepCheck.EnemyNear);
+        Add(step);
+    }
+
+    private void AddLeaveLoop()
+    {
+        if (StepBlocks.IsInLoop(_editor.Script.Steps, _editor.Chosen + 1))
+            Add(new ScriptStep { Kind = ScriptStepKind.LeaveLoop });
+        else
+            _message.Text = TazLang.Get("scriptsteps_no_loop");
+    }
+
     private void Add(ScriptStep step)
     {
+        _message.Text = string.Empty;
+
         if (_script == null)
             New();
 

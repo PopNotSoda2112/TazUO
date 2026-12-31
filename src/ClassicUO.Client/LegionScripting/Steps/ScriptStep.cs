@@ -75,7 +75,13 @@ public sealed class ScriptStep
     /// <summary>Whether the walk ends on something that takes the player elsewhere, such as a teleporter</summary>
     public bool EndsElsewhere { get; set; }
 
-    /// <summary>For <see cref="ScriptStepKind.If"/>, what it looks at</summary>
+    /// <summary>For <see cref="ScriptStepKind.Loop"/>, what ends it</summary>
+    public StepRepeat Repeat { get; set; }
+
+    /// <summary>For <see cref="StepRepeat.Times"/>, how often the steps run</summary>
+    public int Times { get; set; }
+
+    /// <summary>For steps with a condition, what it looks at</summary>
     public StepCheck Check { get; set; }
 
     /// <summary>What <see cref="Check"/> is compared with, or the distance in tiles for <see cref="StepCheck.EnemyNear"/></summary>

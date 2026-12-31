@@ -33,10 +33,18 @@ public static class StepDescriber
         ScriptStepKind.Mount => Text("mount", Thing(step)),
         ScriptStepKind.Dismount => Text("dismount"),
         ScriptStepKind.Walk => Text(step.EndsElsewhere ? "walk_elsewhere" : "walk", step.Tiles.ToString(CultureInfo.InvariantCulture)),
-        ScriptStepKind.If => Condition(step),
+        ScriptStepKind.If => Text("if", Condition(step)),
         ScriptStepKind.Otherwise => Text("otherwise"),
         ScriptStepKind.EndIf => Text("endif"),
         ScriptStepKind.Stop => Text("stop"),
+        ScriptStepKind.Loop => step.Repeat switch
+        {
+            StepRepeat.Times => Text("loop_times", step.Times.ToString(CultureInfo.CurrentCulture)),
+            StepRepeat.While => Text("loop_while", Condition(step)),
+            _ => Text("loop_until", Condition(step))
+        },
+        ScriptStepKind.EndLoop => Text("endloop"),
+        ScriptStepKind.LeaveLoop => Text("leaveloop"),
         _ => step.Kind.ToString()
     };
 
@@ -48,6 +56,7 @@ public static class StepDescriber
         TazLang.Get("scriptsteps_stop_notfound"),
         TazLang.Get("scriptsteps_stop_noway"),
         TazLang.Get("scriptsteps_stop_dead"),
+        TazLang.Get("scriptsteps_stop_unset"),
         number => TazLang.Get("scriptsteps_stop_step", [number.ToString(CultureInfo.CurrentCulture)])
     );
 
@@ -67,11 +76,11 @@ public static class StepDescriber
 
     private static string Condition(ScriptStep step)
     {
-        string key = "if_" + step.Check.ToString().ToLowerInvariant();
+        string key = "when_" + step.Check.ToString().ToLowerInvariant();
         string level = step.Level.ToString(CultureInfo.CurrentCulture);
 
         if (StepConditions.HasMaximum(step.Check))
-            return Text(key + (step.Below ? "_below" : "_from"), step.Percent ? Text("if_percent", level) : level);
+            return Text(key + (step.Below ? "_below" : "_from"), step.Percent ? Text("when_percent", level) : level);
 
         if (step.Check == StepCheck.Carrying)
             return Text(key + (step.Below ? "_below" : "_from"), level, NameOr(step.Name));
