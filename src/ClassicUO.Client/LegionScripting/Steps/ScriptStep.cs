@@ -27,7 +27,7 @@ public sealed class ScriptStep
     /// <summary>What the player calls it: an item, creature, spell, skill, menu entry or button</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>What is said, or the ability or virtue used</summary>
+    /// <summary>What is said, looked for by <see cref="Check"/>, or the ability or virtue used</summary>
     public string Text { get; set; } = string.Empty;
 
     /// <summary>For <see cref="ScriptStepKind.Say"/>, how it is said: one of <see cref="StepScriptWriter.Voices"/></summary>
@@ -74,6 +74,21 @@ public sealed class ScriptStep
 
     /// <summary>Whether the walk ends on something that takes the player elsewhere, such as a teleporter</summary>
     public bool EndsElsewhere { get; set; }
+
+    /// <summary>For <see cref="ScriptStepKind.If"/>, what it looks at</summary>
+    public StepCheck Check { get; set; }
+
+    /// <summary>What <see cref="Check"/> is compared with, or the distance in tiles for <see cref="StepCheck.EnemyNear"/></summary>
+    public int Level { get; set; }
+
+    /// <summary>Whether the condition is met below <see cref="Level"/>, rather than from it upwards</summary>
+    public bool Below { get; set; }
+
+    /// <summary>Whether <see cref="Level"/> is a percentage of the player's maximum</summary>
+    public bool Percent { get; set; }
+
+    /// <summary>Whether the condition is met when <see cref="Check"/> isn't so; for checks without a number</summary>
+    public bool Not { get; set; }
 }
 
 /// <summary>A spot in the world, or the distance to one</summary>

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace ClassicUO.UnitTests.LegionScripting.Steps;
 
@@ -58,7 +59,17 @@ public sealed class FakeScriptApi
         return HasItems ? new FakeThing(FakeStepWorld.PICKAXE) : null;
     }
 
-    public FakeThing? NearestMobile(IList notoriety, int maxDistance = 10) => HasEnemy ? new FakeThing(FakeStepWorld.RAT) : null;
+    /// <summary>The journal, one message a line</summary>
+    public string Journal { get; set; } = string.Empty;
+
+    public FakeThing[] FindTypeAll(uint graphic, uint container = uint.MaxValue, ushort range = ushort.MaxValue, ushort hue = ushort.MaxValue, ushort minamount = 0) =>
+        HasItems && container == Backpack ? [new FakeThing(1), new FakeThing(2)] : [];
+
+    public bool InJournal(string msg, bool clearMatches = false) => Regex.IsMatch(Journal, msg[1..]);
+    public void ClearJournal(string matchingEntries = "") => Journal = Regex.Replace(Journal, matchingEntries[1..], string.Empty);
+    public bool BuffExists(string buffName) => buffName == "Bless";
+
+    public FakeThing? NearestMobile(IList notoriety, int maxDistance = 10) => HasEnemy && maxDistance >= 5 ? new FakeThing(FakeStepWorld.RAT) : null;
 
     public void QueueMoveItem(uint serial, uint destination, ushort amt = 0, int x = 0xFFFF, int y = 0xFFFF) => Add("QueueMoveItem", serial, destination, amt);
 
@@ -96,6 +107,18 @@ public sealed class FakeThing(uint serial)
     public int X { get; } = 10;
     public int Y { get; } = 10;
     public bool IsDead { get; set; }
+    public int Amount { get; set; } = 4;
+    public int Hits { get; set; } = 30;
+    public int HitsMax { get; set; } = 60;
+    public int Mana { get; set; } = 30;
+    public int ManaMax { get; set; } = 60;
+    public int Stamina { get; set; } = 30;
+    public int StaminaMax { get; set; } = 60;
+    public ushort Weight { get; set; } = 30;
+    public ushort WeightMax { get; set; } = 60;
+    public bool IsPoisoned { get; set; }
+    public bool IsHidden { get; set; }
+    public bool IsMounted { get; set; }
 }
 
 public sealed class FakeNotoriety

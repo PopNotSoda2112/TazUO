@@ -38,9 +38,9 @@ public class StepEditorTests
     [Fact]
     public void MovesCopiesAndRemoves()
     {
-        _editor.Move(1);
+        _editor.Move(true);
         Order().Should().Be("abc", "the last one can't go further");
-        _editor.Move(-1);
+        _editor.Move(false);
         Order().Should().Be("acb");
         _editor.Repeat();
         Order().Should().Be("accb");
@@ -69,7 +69,103 @@ public class StepEditorTests
         _saves.Should().BeGreaterThan(5);
     }
 
+    [Fact]
+    public void AnIfKeepsItsPartsTogether()
+    {
+        _editor.Choose(0);
+        AddIf();
+        Order().Should().Be("a[]bc");
+        Add("x");
+        _editor.Choose(1);
+        _editor.AddOtherwise();
+        _editor.Choose(1);
+        _editor.AddOtherwise();
+        Order().Should().Be("a[x|]bc", "one otherwise is enough");
+        _editor.Move(true);
+        Order().Should().Be("ab[x|]c");
+        _editor.Repeat();
+        Order().Should().Be("ab[x|][x|]c");
+        _editor.Chosen.Should().Be(6);
+        _editor.Move(false);
+        Order().Should().Be("ab[x|[x|]]c", "it goes inside the one above");
+        _editor.Remove();
+        Order().Should().Be("ab[x|x]c", "the steps inside stay");
+        _editor.Undo();
+        Order().Should().Be("ab[x|[x|]]c");
+    }
+
+    [Fact]
+    public void MarkersStayInsideTheirIf()
+    {
+        AddIf();
+        Add("x");
+        AddIf();
+        _editor.Choose(3);
+        _editor.AddOtherwise();
+        Order().Should().Be("abc[x[]|]");
+        _editor.Move(true);
+        Order().Should().Be("abc[x[]|]");
+        _editor.Move(false);
+        Order().Should().Be("abc[x|[]]", "it passes the inner if whole");
+        _editor.Move(false);
+        _editor.Move(false);
+        Order().Should().Be("abc[|x[]]");
+        _editor.Choose(8);
+        _editor.Move(true);
+        _editor.Move(false);
+        Order().Should().Be("abc[|x][]");
+        _editor.Remove();
+        Order().Should().Be("abcx[]", "removing the end removes the if");
+    }
+
+    [Fact]
+    public void AnyOrderOfChangesLeavesWholeIfs()
+    {
+        var random = new System.Random(7);
+
+        for (int i = 0; i < 3000; i++)
+        {
+            _editor.Choose(random.Next(_editor.Script.Steps.Count));
+
+            switch (random.Next(_editor.Script.Steps.Count > 40 ? 5 : 8))
+            {
+                case 0 or 1: _editor.Remove(); break;
+                case 2: _editor.Move(true); break;
+                case 3: _editor.Move(false); break;
+                case 4: _editor.Undo(); break;
+                case 5: AddIf(); break;
+                case 6: _editor.AddOtherwise(); break;
+                default: _editor.Repeat(); break;
+            }
+
+            StepBlocks.Repair(_editor.Script.Steps).Should().Equal(_editor.Script.Steps);
+        }
+    }
+
+    [Fact]
+    public void BrokenIfsAreRepaired()
+    {
+        ScriptStep[] broken =
+        [
+            Marker(ScriptStepKind.EndIf), Marker(ScriptStepKind.Otherwise), Marker(ScriptStepKind.If), Marker(ScriptStepKind.Otherwise),
+            Marker(ScriptStepKind.Otherwise), Marker(ScriptStepKind.If)
+        ];
+        _editor.Open(new ScriptSteps { Steps = [.. broken] });
+
+        Order().Should().Be("[|[]]");
+    }
+
+    private void AddIf() => _editor.Add(Marker(ScriptStepKind.If));
+
+    private static ScriptStep Marker(ScriptStepKind kind) => new() { Kind = kind };
+
     private void Add(string text) => _editor.Add(new ScriptStep { Kind = ScriptStepKind.Say, Text = text });
 
-    private string Order() => string.Concat(_editor.Script.Steps.Select(step => step.Text));
+    private string Order() => string.Concat(_editor.Script.Steps.Select(step => step.Kind switch
+    {
+        ScriptStepKind.If => "[",
+        ScriptStepKind.Otherwise => "|",
+        ScriptStepKind.EndIf => "]",
+        _ => step.Text
+    }));
 }
