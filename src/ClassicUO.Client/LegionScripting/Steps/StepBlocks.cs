@@ -1,58 +1,59 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ClassicUO.LegionScripting.Steps;
 
 /// <summary>
-/// Finds which <see cref="ScriptStepKind.If"/>, <see cref="ScriptStepKind.Otherwise"/> and
-/// <see cref="ScriptStepKind.EndIf"/> steps belong together. All but <see cref="Repair"/> expect repaired steps.
+/// Finds which steps belong together: an <see cref="ScriptStepKind.If"/> or <see cref="ScriptStepKind.Loop"/>, its end,
+/// and its <see cref="ScriptStepKind.Otherwise"/>. All but <see cref="Repair"/> expect repaired steps.
 /// </summary>
 public static class StepBlocks
 {
-    /// <summary>Whether a step only marks a place inside or at the end of an "if"</summary>
+    /// <summary>Whether steps can stand inside a step</summary>
     /// <param name="step">The step</param>
-    /// <returns>True for a step that can't stand without its "if"</returns>
-    public static bool IsMarker(ScriptStep step) => step.Kind is ScriptStepKind.Otherwise or ScriptStepKind.EndIf;
+    /// <returns>True for a step that needs an end</returns>
+    public static bool Opens(ScriptStep step) => step.Kind is ScriptStepKind.If or ScriptStepKind.Loop;
 
-    /// <summary>Leaves out markers without an "if", and ends each "if" that doesn't end</summary>
+    /// <summary>Whether a step only marks a place inside or at the end of another</summary>
+    /// <param name="step">The step</param>
+    /// <returns>True for a step that can't stand alone</returns>
+    public static bool IsMarker(ScriptStep step) => step.Kind == ScriptStepKind.Otherwise || Closes(step);
+
+    /// <summary>Leaves out markers that belong to nothing, and adds the ends that are missing</summary>
     /// <param name="steps">The steps</param>
     /// <returns>A new list with the same steps</returns>
     public static List<ScriptStep> Repair(IEnumerable<ScriptStep> steps)
     {
         var repaired = new List<ScriptStep>();
-
-        // For each open "if", whether it has its "otherwise"
-        var open = new Stack<bool>();
+        var open = new Stack<(ScriptStepKind Kind, bool HasOtherwise)>();
 
         foreach (ScriptStep step in steps)
         {
-            switch (step.Kind)
+            if (Opens(step))
+                open.Push((step.Kind, false));
+            else if (IsMarker(step))
             {
-                case ScriptStepKind.If:
-                    open.Push(false);
+                bool isOtherwise = step.Kind == ScriptStepKind.Otherwise;
 
-                    break;
-
-                case ScriptStepKind.Otherwise:
-                    if (!open.TryPop(out bool hasOne))
-                        continue;
-
-                    open.Push(true);
-
-                    if (hasOne)
-                        continue;
-
-                    break;
-
-                case ScriptStepKind.EndIf when !open.TryPop(out _):
+                if (isOtherwise ? !open.Contains((ScriptStepKind.If, false)) : !open.Any(block => EndOf(block.Kind) == step.Kind))
                     continue;
+
+                // What is still open inside ends first
+                while (isOtherwise ? open.Peek() != (ScriptStepKind.If, false) : EndOf(open.Peek().Kind) != step.Kind)
+                    repaired.Add(new ScriptStep { Kind = EndOf(open.Pop().Kind) });
+
+                open.Pop();
+
+                if (isOtherwise)
+                    open.Push((ScriptStepKind.If, true));
             }
 
             repaired.Add(step);
         }
 
-        for (int i = 0; i < open.Count; i++)
-            repaired.Add(new ScriptStep { Kind = ScriptStepKind.EndIf });
+        foreach ((ScriptStepKind kind, _) in open)
+            repaired.Add(new ScriptStep { Kind = EndOf(kind) });
 
         return repaired;
     }
@@ -61,40 +62,27 @@ public static class StepBlocks
     /// <param name="before">The step before it, or null for the first</param>
     /// <param name="depth">How far in that one stands</param>
     /// <param name="step">The step</param>
-    /// <returns>How many "if" steps it is inside of; markers stand level with their "if"</returns>
+    /// <returns>How many steps it is inside of; markers stand level with the step they belong to</returns>
     public static int Depth(ScriptStep? before, int depth, ScriptStep step)
     {
-        if (before?.Kind is ScriptStepKind.If or ScriptStepKind.Otherwise)
+        if (before != null && (Opens(before) || before.Kind == ScriptStepKind.Otherwise))
             depth++;
 
         return IsMarker(step) ? depth - 1 : depth;
     }
 
-    /// <summary>The "if" a marker belongs to</summary>
+    /// <summary>The step a marker belongs to</summary>
     /// <param name="steps">The steps</param>
-    /// <param name="index">The place of the marker, or of the "if" itself</param>
+    /// <param name="index">The place of the marker, or of the step itself</param>
     /// <returns>Its place</returns>
-    public static int Start(IReadOnlyList<ScriptStep> steps, int index)
-    {
-        int inside = 0;
+    public static int Start(IReadOnlyList<ScriptStep> steps, int index) => Opens(steps[index]) ? index : Around(steps, index);
 
-        for (int i = index; i > 0; i--)
-        {
-            if (steps[i].Kind == ScriptStepKind.EndIf && i != index)
-                inside++;
-            else if (steps[i].Kind == ScriptStepKind.If && inside-- == 0)
-                return i;
-        }
-
-        return 0;
-    }
-
-    /// <summary>The last step of an "if"; of any other step, the step itself</summary>
+    /// <summary>The last step of an "if" or loop; of any other step, the step itself</summary>
     /// <param name="steps">The steps</param>
     /// <param name="index">The place of the step</param>
     /// <returns>The place of the last step</returns>
     public static int End(IReadOnlyList<ScriptStep> steps, int index) =>
-        steps[index].Kind == ScriptStepKind.If ? Marker(steps, index, ScriptStepKind.EndIf) : index;
+        Opens(steps[index]) ? Marker(steps, index, EndOf(steps[index].Kind)) : index;
 
     /// <summary>The "otherwise" of an "if"</summary>
     /// <param name="steps">The steps</param>
@@ -102,7 +90,24 @@ public static class StepBlocks
     /// <returns>Its place, or -1</returns>
     public static int Otherwise(IReadOnlyList<ScriptStep> steps, int start) => Marker(steps, start, ScriptStepKind.Otherwise);
 
-    /// <summary>Where a step goes when it is moved one place. A marker stays within its "if", and passes others whole.</summary>
+    /// <summary>Whether a place is inside a loop, however deep</summary>
+    /// <param name="steps">The steps</param>
+    /// <param name="index">The place, which may be right after the last step</param>
+    /// <returns>True when a step there would run in a loop</returns>
+    public static bool IsInLoop(IReadOnlyList<ScriptStep> steps, int index)
+    {
+        for (index = Around(steps, index); index >= 0; index = Around(steps, index))
+        {
+            if (steps[index].Kind == ScriptStepKind.Loop)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Where a step goes when it is moved one place. A marker stays with the step it belongs to, and passes others whole.
+    /// </summary>
     /// <param name="steps">The steps</param>
     /// <param name="index">The place of the step</param>
     /// <param name="down">Which way</param>
@@ -120,12 +125,31 @@ public static class StepBlocks
         if (down)
             return IsMarker(steps[next]) ? index : End(steps, next);
 
-        return steps[next].Kind switch
+        if (Opens(steps[next]) || steps[next].Kind == ScriptStepKind.Otherwise)
+            return index;
+
+        return Closes(steps[next]) ? Start(steps, next) : next;
+    }
+
+    private static bool Closes(ScriptStep step) => step.Kind is ScriptStepKind.EndIf or ScriptStepKind.EndLoop;
+
+    private static ScriptStepKind EndOf(ScriptStepKind kind) =>
+        kind == ScriptStepKind.Loop ? ScriptStepKind.EndLoop : ScriptStepKind.EndIf;
+
+    // The step that a place is directly inside of, or -1
+    private static int Around(IReadOnlyList<ScriptStep> steps, int index)
+    {
+        int inside = 0;
+
+        for (int i = index - 1; i >= 0; i--)
         {
-            ScriptStepKind.If or ScriptStepKind.Otherwise => index,
-            ScriptStepKind.EndIf => Start(steps, next),
-            _ => next
-        };
+            if (Closes(steps[i]))
+                inside++;
+            else if (Opens(steps[i]) && inside-- == 0)
+                return i;
+        }
+
+        return -1;
     }
 
     private static int Marker(IReadOnlyList<ScriptStep> steps, int start, ScriptStepKind kind)
@@ -137,9 +161,9 @@ public static class StepBlocks
             if (inside == 0 && steps[i].Kind == kind)
                 return i;
 
-            if (steps[i].Kind == ScriptStepKind.If)
+            if (Opens(steps[i]))
                 inside++;
-            else if (steps[i].Kind == ScriptStepKind.EndIf && inside-- == 0)
+            else if (Closes(steps[i]) && inside-- == 0)
                 break;
         }
 

@@ -88,7 +88,7 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
         Finish();
     }
 
-    /// <summary>Adds a step after the chosen one, and chooses it. An "if" gets its end too.</summary>
+    /// <summary>Adds a step after the chosen one, and chooses it. An "if" or loop gets its end too.</summary>
     /// <param name="step">The step</param>
     public void Add(ScriptStep step) => Insert(Chosen + 1, StepBlocks.Repair([step]));
 
@@ -99,7 +99,7 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
             Insert(StepBlocks.End(Script.Steps, Chosen), [new ScriptStep { Kind = ScriptStepKind.Otherwise }]);
     }
 
-    /// <summary>Removes the chosen step. Removing an "if" or its end keeps the steps inside.</summary>
+    /// <summary>Removes the chosen step. Removing an "if" or loop, or its end, keeps the steps inside.</summary>
     public void Remove()
     {
         if (Step == null)
@@ -107,8 +107,8 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
 
         Do(() =>
         {
-            if (Step.Kind is ScriptStepKind.If or ScriptStepKind.EndIf)
-                RemoveIf();
+            if (Step.Kind != ScriptStepKind.Otherwise && (StepBlocks.Opens(Step) || StepBlocks.IsMarker(Step)))
+                RemoveBlock();
             else
                 Script.Steps.RemoveAt(Chosen);
 
@@ -117,7 +117,7 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
         });
     }
 
-    /// <summary>Adds the chosen step once more, below it. An "if" is copied with the steps inside.</summary>
+    /// <summary>Adds the chosen step once more, below it. An "if" or loop is copied with the steps inside.</summary>
     public void Repeat()
     {
         if (Step == null || StepBlocks.IsMarker(Step))
@@ -128,7 +128,7 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
         Insert(end, only.Copy().Steps);
     }
 
-    /// <summary>Moves the chosen step one place. An "if" takes the steps inside along.</summary>
+    /// <summary>Moves the chosen step one place. An "if" or loop takes the steps inside along.</summary>
     /// <param name="down">Down, or up</param>
     public void Move(bool down)
     {
@@ -206,7 +206,7 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
         Chosen = index;
     });
 
-    private void RemoveIf()
+    private void RemoveBlock()
     {
         int start = StepBlocks.Start(Script.Steps, Chosen);
         int otherwise = StepBlocks.Otherwise(Script.Steps, start);

@@ -35,7 +35,16 @@ public enum ScriptStepKind
     EndIf,
 
     /// <summary>Ends the script</summary>
-    Stop
+    Stop,
+
+    /// <summary>The steps up to its <see cref="EndLoop"/> run again and again</summary>
+    Loop,
+
+    /// <summary>Ends a <see cref="Loop"/></summary>
+    EndLoop,
+
+    /// <summary>Goes on below the innermost <see cref="Loop"/>. Does nothing outside of one.</summary>
+    LeaveLoop
 }
 
 /// <summary>How a step finds the thing it acts on. Saved by name, like <see cref="ScriptStepKind"/>.</summary>

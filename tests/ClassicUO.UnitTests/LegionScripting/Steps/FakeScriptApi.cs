@@ -39,7 +39,14 @@ public sealed class FakeScriptApi
     public void TargetTileRel(int xOffset, int yOffset, ushort graphic = ushort.MaxValue, bool tilesOnly = true) => Add("TargetTileRel", xOffset, yOffset);
     public void CastSpell(string spellName) => Add("CastSpell", spellName);
     public void UseSkill(string skillName) => Add("UseSkill", skillName);
-    public void Msg(string message, ushort hue = 0) => Add("Msg", message);
+    /// <summary>Runs whenever the script speaks</summary>
+    public System.Action? OnMessage { get; set; }
+
+    public void Msg(string message, ushort hue = 0)
+    {
+        Add("Msg", message);
+        OnMessage?.Invoke();
+    }
     public void PartyMsg(string message) => Add("PartyMsg", message);
     public void Attack(uint serial) => Add("Attack", serial);
     public bool BandageSelf() => true;

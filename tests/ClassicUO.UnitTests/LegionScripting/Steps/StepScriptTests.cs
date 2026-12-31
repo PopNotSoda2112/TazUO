@@ -16,7 +16,7 @@ namespace ClassicUO.UnitTests.LegionScripting.Steps;
 
 public class StepScriptTests
 {
-    private static readonly StepScriptWords _words = new(step => step.Kind + "\nraise", "No {0} left", "{0} gone", "No way", "Dead", number => $"Step {number}");
+    private static readonly StepScriptWords _words = new(step => step.Kind + "\nraise", "No {0} left", "{0} gone", "No way", "Dead", "Unset", number => $"Step {number}");
 
     public static TheoryData<ScriptStepKind, StepAim> Everything()
     {
@@ -63,7 +63,7 @@ public class StepScriptTests
         {
             var condition = new ScriptStep
             {
-                Kind = ScriptStepKind.If, Check = check, Level = level, Percent = !points, Below = opposite, Not = opposite, Text = "No ORE (here)."
+                Kind = ScriptStepKind.If, Check = check, Level = level, Graphic = 0xE86, Percent = !points, Below = opposite, Not = opposite, Text = "No ORE (here)."
             };
             var api = new FakeScriptApi { Journal = "There is no ore (here). Try elsewhere" };
             api.Player.IsPoisoned = true;
@@ -100,6 +100,111 @@ public class StepScriptTests
         });
 
         api.Calls.Should().Equal("SysMsg(Step 3)");
+    }
+
+    [Theory]
+    [InlineData(StepRepeat.Times, 3)]
+    [InlineData(StepRepeat.While, 0)]
+    [InlineData(StepRepeat.Until, 1)]
+    public void ALoopRunsUntilItIsDone(StepRepeat repeat, int turns)
+    {
+        // The enemy is never near
+        ScriptStep loop = new() { Kind = ScriptStepKind.Loop, Repeat = repeat, Times = 3, Check = StepCheck.EnemyNear, Level = 10, Not = repeat == StepRepeat.Until };
+        FakeScriptApi api = Run(
+            new ScriptSteps { Steps = [loop, Words("in"), new ScriptStep { Kind = ScriptStepKind.EndLoop }, Words("after")] },
+            new FakeScriptApi { HasEnemy = false }
+        );
+
+        api.Calls.Where(call => call.StartsWith("Msg")).Should().Equal([.. Enumerable.Repeat("Msg(in)", turns), "Msg(after)"]);
+        api.Calls.Count(call => call == "Pause(0.25)").Should().Be(turns + 1, "every turn gives the game time");
+    }
+
+    [Theory]
+    [InlineData(StepRepeat.While)]
+    [InlineData(StepRepeat.Until)]
+    public void ALoopLooksAgainEachTurn(StepRepeat repeat)
+    {
+        var api = new FakeScriptApi();
+        api.Player.Hits = 60;
+        api.OnMessage = () => api.Player.Hits -= 10;
+        Run(
+            new ScriptSteps
+            {
+                Steps =
+                [
+                    new ScriptStep { Kind = ScriptStepKind.Loop, Repeat = repeat, Check = StepCheck.Health, Level = 30, Below = repeat == StepRepeat.Until },
+                    Words("in")
+                ]
+            },
+            api
+        );
+
+        api.Calls.Count(call => call == "Msg(in)").Should().Be(4);
+    }
+
+    [Fact]
+    public void LeavingEndsTheInnerLoopOnly()
+    {
+        FakeScriptApi api = Run(new ScriptSteps
+        {
+            Steps =
+            [
+                new ScriptStep { Kind = ScriptStepKind.Loop, Times = 2 },
+                new ScriptStep { Kind = ScriptStepKind.Loop, Repeat = StepRepeat.While, Check = StepCheck.EnemyNear, Level = 10 },
+                Words("in"),
+                new ScriptStep { Kind = ScriptStepKind.If, Check = StepCheck.EnemyNear, Level = 10 },
+                new ScriptStep { Kind = ScriptStepKind.LeaveLoop },
+                new ScriptStep { Kind = ScriptStepKind.EndIf },
+                Words("never"),
+                new ScriptStep { Kind = ScriptStepKind.EndLoop },
+                Words("out"),
+                new ScriptStep { Kind = ScriptStepKind.EndLoop },
+                Words("after")
+            ]
+        });
+
+        api.Calls.Where(call => call.StartsWith("Msg")).Should().Equal("Msg(in)", "Msg(out)", "Msg(in)", "Msg(out)", "Msg(after)");
+    }
+
+    [Theory]
+    [InlineData(StepCheck.Journal)]
+    [InlineData(StepCheck.Effect)]
+    [InlineData(StepCheck.Carrying)]
+    public void ABlankConditionStopsTheScript(StepCheck check)
+    {
+        ScriptStep loop = new() { Kind = ScriptStepKind.Loop, Repeat = StepRepeat.Until, Check = check, Level = 10, Text = " " };
+
+        Run(new ScriptSteps { Steps = [loop, Words("in")] }).Calls.Should().Equal("Msg(in)", "Pause(0.25)", "SysMsg(Unset)");
+    }
+
+    [Fact]
+    public void DyingBeforeLeavingALoopEndsTheScript()
+    {
+        var api = new FakeScriptApi();
+        api.OnMessage = () => api.Player.IsDead = true;
+        Run(
+            new ScriptSteps
+            {
+                Steps =
+                [
+                    new ScriptStep { Kind = ScriptStepKind.Loop, Times = 5 }, Words("in"), new ScriptStep { Kind = ScriptStepKind.LeaveLoop },
+                    new ScriptStep { Kind = ScriptStepKind.EndLoop }, Words("after")
+                ]
+            },
+            api
+        );
+
+        api.Calls.Should().Equal("Msg(in)", "Pause(0.25)", "SysMsg(Dead)");
+    }
+
+    [Fact]
+    public void DyingEndsALoop()
+    {
+        var api = new FakeScriptApi();
+        api.OnMessage = () => api.Player.IsDead = true;
+        Run(new ScriptSteps { Steps = [new ScriptStep { Kind = ScriptStepKind.Loop, Times = 5 }, Words("in")] }, api);
+
+        api.Calls.Should().Equal("Msg(in)", "Pause(0.25)", "SysMsg(Dead)");
     }
 
     private static ScriptStep Words(string words) => new() { Kind = ScriptStepKind.Say, Voice = "say", Text = words };
@@ -200,8 +305,8 @@ public class StepScriptTests
         {
             string name = check.ToString().ToLowerInvariant();
             texts.Should().ContainKey("scriptsteps_check_" + name);
-            texts.Should().ContainKey($"scriptsteps_do_if_{name}{(StepConditions.Compares(check) ? "_below" : string.Empty)}");
-            texts.Should().ContainKey($"scriptsteps_do_if_{name}{(StepConditions.Compares(check) ? "_from" : "_not")}");
+            texts.Should().ContainKey($"scriptsteps_do_when_{name}{(StepConditions.Compares(check) ? "_below" : string.Empty)}");
+            texts.Should().ContainKey($"scriptsteps_do_when_{name}{(StepConditions.Compares(check) ? "_from" : "_not")}");
         }
     }
 
