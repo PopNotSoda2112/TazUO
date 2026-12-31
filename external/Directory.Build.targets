@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    FNA is a submodule, so our fixes to it are whole-file replacements in FNA-patches.
+    When FNA is updated, copy each replaced file again and redo the part marked PATCH.
+  -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'FNA.Core'">
+    <Compile Remove="src\FNAPlatform\SDL3_FNAPlatform.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FNA-patches\SDL3_FNAPlatform.cs" Link="src\FNAPlatform\SDL3_FNAPlatform.cs" />
+  </ItemGroup>
+</Project>
