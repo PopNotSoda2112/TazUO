@@ -625,19 +625,6 @@ namespace ClassicUO.Game.Managers
             }
         }
 
-        public void OnAudioDeviceRemoved()
-        {
-            if (_canReproduceAudio)
-            {
-                Log.Warn("Audio device removed - attempting immediate fallback to alternative device");
-                _audioDeviceDisconnected = true;
-
-                StopAllAudio();
-
-                TryImmediateFallback();
-            }
-        }
-
         private void TryImmediateFallback()
         {
             Log.Info("Attempting immediate fallback to available audio device...");
@@ -709,20 +696,6 @@ namespace ClassicUO.Game.Managers
             {
                 Log.Warn($"Audio device test failed: {ex.Message}");
                 return false;
-            }
-        }
-
-        private void StopAllAudio()
-        {
-            try
-            {
-                StopSounds();
-                StopMusic();
-                StopAmbientPlayback(clearState: false);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"Error stopping audio during device disconnection: {ex.Message}");
             }
         }
 
