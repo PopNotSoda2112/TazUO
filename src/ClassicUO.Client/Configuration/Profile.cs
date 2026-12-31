@@ -930,6 +930,8 @@ namespace ClassicUO.Configuration
         public double ServerGumpScale { get; set => SetProperty(ref field, value); } = 1f;
         [JsonConverter(typeof(Point2Converter))] public Point ScriptManagerWindowPosition { get; set; } = Point.Zero;
         [JsonConverter(typeof(Point2Converter))] public Point ScriptManagerWindowSize { get; set; } = Point.Zero;
+        [JsonConverter(typeof(Point2Converter))] public Point ScriptStepsWindowPosition { get; set; } = Point.Zero;
+        [JsonConverter(typeof(Point2Converter))] public Point ScriptStepsWindowSize { get; set; } = Point.Zero;
         public bool CandleFlickerLights { get; set; } = true;
         public bool LightningFlash { get; set; } = true;
         public string LastLoaded { get; set; }

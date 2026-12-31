@@ -35,6 +35,9 @@ namespace ClassicUO.Game.UI.Controls
             IsFromServer = true;
         }
 
+        /// <summary>The whole text, including what is cropped off</summary>
+        public string Text => _gameText.Text;
+
         public override bool Draw(UltimaBatcher2D batcher, int x, int y)
         {
             _gameText.Draw(batcher, x, y, InternalScale);

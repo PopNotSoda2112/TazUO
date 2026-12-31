@@ -11,6 +11,15 @@ namespace ClassicUO.LegionScripting
     /// </summary>
     public class ScriptRecorder
     {
+        /// <summary>The player was taken somewhere else, for instance by a teleporter</summary>
+        internal const string ACTION_JUMP = "jump";
+
+        /// <summary>The ticked boxes of a gump, as sent</summary>
+        internal const string RAW_SWITCHES = "rawswitches";
+
+        /// <summary>The typed text of a gump, as sent. The joined form can't be split again when the text holds a ; or :</summary>
+        internal const string RAW_ENTRIES = "rawentries";
+
         private static ScriptRecorder _instance;
         private static readonly object _lock = new object();
 
@@ -207,6 +216,8 @@ namespace ClassicUO.LegionScripting
                     else
                         RecordWalk(direction);
                 }
+                else
+                    RecordAction(ACTION_JUMP, null);
             }
 
             _lastPlayerX = x;
@@ -270,10 +281,16 @@ namespace ClassicUO.LegionScripting
             };
 
             if (switches != null && switches.Length > 0)
+            {
                 parameters["switches"] = string.Join(",", switches);
+                parameters[RAW_SWITCHES] = switches;
+            }
 
             if (entries != null && entries.Length > 0)
+            {
                 parameters["entries"] = string.Join(";", entries.Select(e => $"{e.Item1}:{e.Item2}"));
+                parameters[RAW_ENTRIES] = entries;
+            }
 
             RecordAction("replygump", parameters);
         }
@@ -374,6 +391,9 @@ namespace ClassicUO.LegionScripting
                     case "run":
                         if (action.Parameters.TryGetValue("direction", out object runDir))
                             script.AppendLine($"API.Run(\"{Utility.GetDirectionString((Direction)runDir)}\")");
+                        break;
+
+                    case ACTION_JUMP:
                         break;
 
                     case "useitem":
