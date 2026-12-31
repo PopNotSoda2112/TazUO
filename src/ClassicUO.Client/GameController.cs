@@ -1081,7 +1081,8 @@ namespace ClassicUO
 
                 case SDL_EventType.SDL_EVENT_AUDIO_DEVICE_REMOVED:
                     Log.Trace($"AUDIO REMOVED: {sdlEvent->adevice.which}");
-                    Audio?.OnAudioDeviceRemoved();
+                    // SDL moves our output to the next device by itself, without a break in the music.
+                    // This also fires for devices we do not use, such as a monitor being switched off.
                     break;
 
                 case SDL_EventType.SDL_EVENT_WINDOW_MOVED:
