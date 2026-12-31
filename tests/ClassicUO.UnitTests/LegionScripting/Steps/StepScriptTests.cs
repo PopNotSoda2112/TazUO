@@ -16,7 +16,7 @@ namespace ClassicUO.UnitTests.LegionScripting.Steps;
 
 public class StepScriptTests
 {
-    private static readonly StepScriptWords _words = new(step => step.Kind + "\nraise", "No {0} left", "{0} gone", "No way", "Dead");
+    private static readonly StepScriptWords _words = new(step => step.Kind + "\nraise", "No {0} left", "{0} gone", "No way", "Dead", number => $"Step {number}");
 
     public static TheoryData<ScriptStepKind, StepAim> Everything()
     {
@@ -36,8 +36,73 @@ public class StepScriptTests
         ScriptStep step = Step(kind, aim);
         FakeScriptApi api = Run(new ScriptSteps { Steps = [step] });
 
-        api.Calls.Should().NotContain(call => call.StartsWith("SysMsg"));
+        api.Calls.Where(call => call.StartsWith("SysMsg")).Should().Equal(kind == ScriptStepKind.Stop ? ["SysMsg(Step 1)"] : []);
     }
+
+    [Theory]
+    [InlineData(StepCheck.Health, 50, false, true)]
+    [InlineData(StepCheck.Health, 51, false, false)]
+    [InlineData(StepCheck.Health, 30, true, true)]
+    [InlineData(StepCheck.Mana, 31, true, false)]
+    [InlineData(StepCheck.Mana, 50, false, true)]
+    [InlineData(StepCheck.Stamina, 50, false, true)]
+    [InlineData(StepCheck.Weight, 51, false, false)]
+    [InlineData(StepCheck.Weight, 30, true, true)]
+    [InlineData(StepCheck.Carrying, 8, false, true)]
+    [InlineData(StepCheck.Carrying, 9, false, false)]
+    [InlineData(StepCheck.EnemyNear, 5, false, true)]
+    [InlineData(StepCheck.EnemyNear, 4, false, false)]
+    [InlineData(StepCheck.Journal, 0, false, true)]
+    [InlineData(StepCheck.Effect, 0, false, false)]
+    [InlineData(StepCheck.Poisoned, 0, false, true)]
+    [InlineData(StepCheck.Hidden, 0, false, false)]
+    [InlineData(StepCheck.Riding, 0, false, false)]
+    public void AnIfRunsOnePart(StepCheck check, int level, bool points, bool met)
+    {
+        foreach (bool opposite in new[] { false, true })
+        {
+            var condition = new ScriptStep
+            {
+                Kind = ScriptStepKind.If, Check = check, Level = level, Percent = !points, Below = opposite, Not = opposite, Text = "No ORE (here)."
+            };
+            var api = new FakeScriptApi { Journal = "There is no ore (here). Try elsewhere" };
+            api.Player.IsPoisoned = true;
+            Run(new ScriptSteps { Steps = [condition, Words("yes"), new ScriptStep { Kind = ScriptStepKind.Otherwise }, Words("no"), new ScriptStep { Kind = ScriptStepKind.EndIf }, Words("after")] }, api);
+
+            api.Calls.Where(call => call.StartsWith("Msg")).Should().Equal(met != opposite ? "Msg(yes)" : "Msg(no)", "Msg(after)");
+        }
+    }
+
+    [Fact]
+    public void AMessageCountsOnce()
+    {
+        var api = new FakeScriptApi { Journal = "Your pack is full" };
+        Run(new ScriptSteps { Rounds = 3, Steps = [new ScriptStep { Kind = ScriptStepKind.If, Check = StepCheck.Journal, Text = "pack" }, Words("full")] }, api);
+
+        api.Calls.Count(call => call == "Msg(full)").Should().Be(1);
+    }
+
+    [Fact]
+    public void AStopInsideAnIfEndsTheScript()
+    {
+        FakeScriptApi api = Run(new ScriptSteps
+        {
+            Rounds = 0,
+            Steps =
+            [
+                new ScriptStep { Kind = ScriptStepKind.If, Check = StepCheck.Poisoned, Not = true },
+                new ScriptStep { Kind = ScriptStepKind.If, Check = StepCheck.Health, Level = 40, Percent = true },
+                new ScriptStep { Kind = ScriptStepKind.Stop },
+                new ScriptStep { Kind = ScriptStepKind.EndIf },
+                new ScriptStep { Kind = ScriptStepKind.EndIf },
+                Words("after")
+            ]
+        });
+
+        api.Calls.Should().Equal("SysMsg(Step 3)");
+    }
+
+    private static ScriptStep Words(string words) => new() { Kind = ScriptStepKind.Say, Voice = "say", Text = words };
 
     [Fact]
     public void EveryCommandExists()
@@ -130,6 +195,14 @@ public class StepScriptTests
 
         foreach (string voice in StepScriptWriter.Voices.Keys)
             texts.Should().ContainKey("scriptsteps_do_say_" + voice);
+
+        foreach (StepCheck check in Enum.GetValues<StepCheck>())
+        {
+            string name = check.ToString().ToLowerInvariant();
+            texts.Should().ContainKey("scriptsteps_check_" + name);
+            texts.Should().ContainKey($"scriptsteps_do_if_{name}{(StepConditions.Compares(check) ? "_below" : string.Empty)}");
+            texts.Should().ContainKey($"scriptsteps_do_if_{name}{(StepConditions.Compares(check) ? "_from" : "_not")}");
+        }
     }
 
     private static ScriptSteps Everyone() => new()

@@ -16,6 +16,8 @@ public sealed class ScriptStepRow : HorizontalStackPanel
 {
     private const int NUMBER_WIDTH = 36;
     private const int PICTURE_SIZE = 28;
+    private const int INDENT = 18;
+    private const int MOST_INDENTS = 12;
     private static readonly SolidBrush _chosenFill = new(new Color(70, 100, 140, 160));
 
     private readonly Action<int> _choose;
@@ -48,7 +50,8 @@ public sealed class ScriptStepRow : HorizontalStackPanel
     /// <summary>Shows a step</summary>
     /// <param name="step">The step</param>
     /// <param name="chosen">Whether it is the chosen one</param>
-    public void Show(ScriptStep step, bool chosen)
+    /// <param name="depth">How many "if" steps it is inside of</param>
+    public void Show(ScriptStep step, bool chosen, int depth)
     {
         string text = StepDescriber.Describe(step);
 
@@ -56,7 +59,13 @@ public sealed class ScriptStepRow : HorizontalStackPanel
             _text.Text = text;
 
         Background = chosen ? _chosenFill : null;
-        ShowPicture(step.Aim is StepAim.ThisOne or StepAim.AnyOfKind ? step.Graphic : (ushort)0, step.Hue);
+        int indent = Math.Min(depth, MOST_INDENTS) * INDENT;
+        _picture.Margin = new Thickness(indent, 0, 0, 0);
+
+        // A width counts the margin
+        _picture.Width = PICTURE_SIZE + indent;
+        bool hasPicture = step.Kind == ScriptStepKind.If ? step.Check == StepCheck.Carrying : step.Aim is StepAim.ThisOne or StepAim.AnyOfKind;
+        ShowPicture(hasPicture ? step.Graphic : (ushort)0, step.Hue);
     }
 
     /// <summary>Frees the picture; for a line that is taken out</summary>

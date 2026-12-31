@@ -23,7 +23,19 @@ public enum ScriptStepKind
     Virtue,
     Mount,
     Dismount,
-    Walk
+    Walk,
+
+    /// <summary>The steps up to its <see cref="Otherwise"/> or <see cref="EndIf"/> only run when a condition is met</summary>
+    If,
+
+    /// <summary>The steps below it, up to <see cref="EndIf"/>, run when the condition isn't met</summary>
+    Otherwise,
+
+    /// <summary>Ends an <see cref="If"/></summary>
+    EndIf,
+
+    /// <summary>Ends the script</summary>
+    Stop
 }
 
 /// <summary>How a step finds the thing it acts on. Saved by name, like <see cref="ScriptStepKind"/>.</summary>

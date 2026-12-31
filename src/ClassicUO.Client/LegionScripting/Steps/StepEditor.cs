@@ -38,6 +38,7 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
     public void Open(ScriptSteps script)
     {
         StopRecording();
+        script.Steps = StepBlocks.Repair(script.Steps);
         Script = script;
         Chosen = script.Steps.Count - 1;
         _undo.Clear();
@@ -87,11 +88,18 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
         Finish();
     }
 
-    /// <summary>Adds a step after the chosen one, and chooses it</summary>
+    /// <summary>Adds a step after the chosen one, and chooses it. An "if" gets its end too.</summary>
     /// <param name="step">The step</param>
-    public void Add(ScriptStep step) => Do(() => Script.Steps.Insert(++Chosen, step));
+    public void Add(ScriptStep step) => Insert(Chosen + 1, StepBlocks.Repair([step]));
 
-    /// <summary>Removes the chosen step</summary>
+    /// <summary>Gives the chosen "if" an "otherwise" when it has none, and chooses that</summary>
+    public void AddOtherwise()
+    {
+        if (Step is { Kind: ScriptStepKind.If } && StepBlocks.Otherwise(Script.Steps, Chosen) < 0)
+            Insert(StepBlocks.End(Script.Steps, Chosen), [new ScriptStep { Kind = ScriptStepKind.Otherwise }]);
+    }
+
+    /// <summary>Removes the chosen step. Removing an "if" or its end keeps the steps inside.</summary>
     public void Remove()
     {
         if (Step == null)
@@ -99,36 +107,45 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
 
         Do(() =>
         {
-            Script.Steps.RemoveAt(Chosen);
+            if (Step.Kind is ScriptStepKind.If or ScriptStepKind.EndIf)
+                RemoveIf();
+            else
+                Script.Steps.RemoveAt(Chosen);
 
             // The next step is chosen, so that several can be removed one after another
             Chosen = Math.Min(Chosen, Script.Steps.Count - 1);
         });
     }
 
-    /// <summary>Adds the chosen step once more, below it</summary>
+    /// <summary>Adds the chosen step once more, below it. An "if" is copied with the steps inside.</summary>
     public void Repeat()
+    {
+        if (Step == null || StepBlocks.IsMarker(Step))
+            return;
+
+        int end = StepBlocks.End(Script.Steps, Chosen) + 1;
+        var only = new ScriptSteps { Steps = Script.Steps[Chosen..end] };
+        Insert(end, only.Copy().Steps);
+    }
+
+    /// <summary>Moves the chosen step one place. An "if" takes the steps inside along.</summary>
+    /// <param name="down">Down, or up</param>
+    public void Move(bool down)
     {
         if (Step == null)
             return;
 
-        var only = new ScriptSteps { Steps = [Step] };
-        Add(only.Copy().Steps[0]);
-    }
+        int target = StepBlocks.Target(Script.Steps, Chosen, down);
 
-    /// <summary>Moves the chosen step</summary>
-    /// <param name="places">How far down, or up when negative</param>
-    public void Move(int places)
-    {
-        int target = Chosen + places;
-
-        if (Step is not { } step || target < 0 || target >= Script.Steps.Count)
+        if (target == Chosen)
             return;
 
         Do(() =>
         {
-            Script.Steps.RemoveAt(Chosen);
-            Script.Steps.Insert(target, step);
+            int count = StepBlocks.End(Script.Steps, Chosen) - Chosen + 1;
+            List<ScriptStep> moved = Script.Steps.GetRange(Chosen, count);
+            Script.Steps.RemoveRange(Chosen, count);
+            Script.Steps.InsertRange(target, moved);
             Chosen = target;
         });
     }
@@ -182,6 +199,25 @@ public sealed class StepEditor(IStepWorld world, Func<ScriptSteps, bool> save) :
 
         Changed?.Invoke();
     });
+
+    private void Insert(int index, List<ScriptStep> steps) => Do(() =>
+    {
+        Script.Steps.InsertRange(index, steps);
+        Chosen = index;
+    });
+
+    private void RemoveIf()
+    {
+        int start = StepBlocks.Start(Script.Steps, Chosen);
+        int otherwise = StepBlocks.Otherwise(Script.Steps, start);
+        Script.Steps.RemoveAt(StepBlocks.End(Script.Steps, start));
+
+        if (otherwise >= 0)
+            Script.Steps.RemoveAt(otherwise);
+
+        Script.Steps.RemoveAt(start);
+        Chosen = start;
+    }
 
     private void Remember()
     {

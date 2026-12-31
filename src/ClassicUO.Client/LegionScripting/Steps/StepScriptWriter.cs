@@ -12,6 +12,7 @@ public static class StepScriptWriter
 {
     private const int FIRST_PRINTABLE = 32;
     private const int LAST_PRINTABLE = 126;
+    private const int INDENT = 4;
 
     private const string HELPERS =
         """
@@ -35,8 +36,8 @@ public static class StepScriptWriter
                 raise Halt(NOT_FOUND.replace("{0}", name))
             return serial
 
-        def enemy():
-            return API.NearestMobile([API.Notoriety.Gray, API.Notoriety.Criminal, API.Notoriety.Enemy, API.Notoriety.Murderer], 10)
+        def enemy(tiles=10):
+            return API.NearestMobile([API.Notoriety.Gray, API.Notoriety.Criminal, API.Notoriety.Enemy, API.Notoriety.Murderer], tiles)
 
         def away(x, y):
             return max(abs(API.Player.X - x), abs(API.Player.Y - y))
@@ -86,16 +87,10 @@ public static class StepScriptWriter
         code.Append("import API\n\n");
         code.Append($"NONE_LEFT = {Quote(words.NoneLeft)}\nNOT_FOUND = {Quote(words.NotFound)}\n");
         code.Append($"NO_WAY = {Quote(words.NoWay)}\n\n");
-        code.Append(HELPERS.ReplaceLineEndings("\n"));
+        code.Append(HELPERS.ReplaceLineEndings("\n")).Append('\n').Append(StepConditions.HELPERS.ReplaceLineEndings("\n"));
         code.Append("\ndef run_steps():\n");
 
-        for (int i = 0; i < script.Steps.Count; i++)
-        {
-            code.Append($"    # {i + 1}. {OneLine(words.Describe(script.Steps[i]))}\n");
-
-            foreach (string line in Lines(script.Steps[i]))
-                code.Append("    ").Append(line).Append('\n');
-        }
+        AppendSteps(code, StepBlocks.Repair(script.Steps), words);
 
         code.Append("    return\n\ntry:\n");
         code.Append(script.Rounds > 0 ? $"    for turn in range({script.Rounds}):\n" : "    while not API.StopRequested:\n");
@@ -104,6 +99,22 @@ public static class StepScriptWriter
         code.Append("except Halt as reason:\n    API.SysMsg(str(reason), 32)\n");
 
         return code.ToString();
+    }
+
+    private static void AppendSteps(StringBuilder code, List<ScriptStep> steps, StepScriptWords words)
+    {
+        int depth = 0;
+
+        for (int i = 0; i < steps.Count; i++)
+        {
+            ScriptStep step = steps[i];
+            depth = StepBlocks.Depth(i > 0 ? steps[i - 1] : null, depth, step);
+            string margin = new(' ', INDENT * (depth + 1));
+            code.Append(margin).Append($"# {i + 1}. {OneLine(words.Describe(step))}\n");
+
+            foreach (string line in step.Kind == ScriptStepKind.Stop ? [$"raise Halt({Quote(words.Stopped(i + 1))})"] : Lines(step))
+                code.Append(margin).Append(line).Append('\n');
+        }
     }
 
     private static IEnumerable<string> Lines(ScriptStep step) => step.Kind switch
@@ -130,6 +141,9 @@ public static class StepScriptWriter
         ScriptStepKind.Dismount => ["settle()", "API.Dismount(False)", "settle()"],
         ScriptStepKind.Walk when step.Path.Count > 0 =>
             [$"walk([{string.Join(", ", step.Path.Select(spot => $"({spot.X}, {spot.Y}, {spot.Z})"))}], {(step.EndsElsewhere ? "True" : "False")})"],
+        // Python wants a line inside, and there may be no step there
+        ScriptStepKind.If => [$"if {StepConditions.Write(step)}:", "    pass"],
+        ScriptStepKind.Otherwise => ["else:", "    pass"],
         _ => ["pass"]
     };
 
@@ -233,7 +247,10 @@ public static class StepScriptWriter
 
     private static string OneLine(string text) => string.Concat(text.Select(letter => char.IsControl(letter) || letter is '\u2028' or '\u2029' ? ' ' : letter));
 
-    private static string Quote(string text)
+    /// <summary>Writes text as Python</summary>
+    /// <param name="text">The text</param>
+    /// <returns>The text between quotes</returns>
+    internal static string Quote(string text)
     {
         var quoted = new StringBuilder("\"");
 
@@ -257,4 +274,12 @@ public static class StepScriptWriter
 /// <param name="NotFound">Said when an item or creature is gone; {0} is its name</param>
 /// <param name="NoWay">Said when a spot can't be reached</param>
 /// <param name="Dead">Said when the player has died</param>
-public sealed record StepScriptWords(Func<ScriptStep, string> Describe, string NoneLeft, string NotFound, string NoWay, string Dead);
+/// <param name="Stopped">Said when a <see cref="ScriptStepKind.Stop"/> step ends the script, by its number</param>
+public sealed record StepScriptWords(
+    Func<ScriptStep, string> Describe,
+    string NoneLeft,
+    string NotFound,
+    string NoWay,
+    string Dead,
+    Func<int, string> Stopped
+);

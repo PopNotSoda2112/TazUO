@@ -46,8 +46,13 @@ public sealed class ScriptStepList : ScrollViewer
             _rows.RemoveAt(_rows.Count - 1);
         }
 
+        int depth = 0;
+
         for (int i = 0; i < steps.Count; i++)
-            _rows[i].Show(steps[i], i == _editor.Chosen);
+        {
+            depth = StepBlocks.Depth(i > 0 ? steps[i - 1] : null, depth, steps[i]);
+            _rows[i].Show(steps[i], i == _editor.Chosen, depth);
+        }
 
         _empty.Visible = steps.Count == 0;
         _empty.Text = TazLang.Get(_editor.IsRecording ? "scriptsteps_empty_recording" : "scriptsteps_empty");

@@ -30,7 +30,7 @@ public sealed class ScriptStepsWindow : MyraControl
     private const int SAVE_SIZE_AFTER = 350;
     private const int MOST_ROUNDS = 100000;
     private static readonly Point _defaultSize = new(1030, 570);
-    private static readonly Point _smallestSize = new(760, 400);
+    private static readonly Point _smallestSize = new(790, 440);
     private static readonly SolidBrush _openFill = new(new Color(70, 100, 140, 160));
     private static readonly Color _recordingText = new(255, 110, 90);
     private static readonly Color _playingText = new(120, 220, 120);
@@ -190,7 +190,7 @@ public sealed class ScriptStepsWindow : MyraControl
         _stepPart.ColumnSpacing = 8;
         _stepPart.AddColumn(new Proportion(ProportionType.Fill));
         _stepPart.AddColumn(new Proportion(ProportionType.Pixels, DETAILS_WIDTH));
-        _stepPart.AddRow();
+        _stepPart.AddRow(count: 2);
         _stepPart.AddRow(new Proportion(ProportionType.Fill));
         _stepPart.AddRow(count: 2);
 
@@ -198,22 +198,26 @@ public sealed class ScriptStepsWindow : MyraControl
             _record,
             _play,
             _undo,
-            new MyraButton(TazLang.Get("scriptsteps_add_wait"), () => Add(new ScriptStep { Kind = ScriptStepKind.Wait, Seconds = 1 })),
-            new MyraButton(TazLang.Get("scriptsteps_add_say"), () => Add(new ScriptStep { Kind = ScriptStepKind.Say, Voice = "say" })),
             new MyraButton(TazLang.Get("scriptsteps_hotkey"), () => WithScript(script => _ = new ScriptHotkeyWindow(script))),
             new MyraButton(TazLang.Get("scriptsteps_rename"), Rename),
             new MyraButton(TazLang.Get("scriptsteps_code"), OpenCode),
             new DangerButton(TazLang.Get("scriptsteps_delete"), Delete)
         ), 0, 0, colspan: 2);
-        _stepPart.AddWidget(_steps, 1, 0);
-        _stepPart.AddWidget(new ScrollViewer { Content = _details, ShowHorizontalScrollBar = false }, 1, 1);
+        _stepPart.AddWidget(Bar(
+            new MyraButton(TazLang.Get("scriptsteps_add_wait"), () => Add(new ScriptStep { Kind = ScriptStepKind.Wait, Seconds = 1 })),
+            new MyraButton(TazLang.Get("scriptsteps_add_say"), () => Add(new ScriptStep { Kind = ScriptStepKind.Say, Voice = "say" })),
+            new MyraButton(TazLang.Get("scriptsteps_add_if"), AddIf),
+            new MyraButton(TazLang.Get("scriptsteps_add_stop"), () => Add(new ScriptStep { Kind = ScriptStepKind.Stop }))
+        ), 1, 0, colspan: 2);
+        _stepPart.AddWidget(_steps, 2, 0);
+        _stepPart.AddWidget(new ScrollViewer { Content = _details, ShowHorizontalScrollBar = false }, 2, 1);
         _stepPart.AddWidget(Bar(
             new MyraLabel(TazLang.Get("scriptsteps_rounds"), MyraLabel.TextStyle.P),
             _rounds,
             _forever,
             MyraCheckButton.CreateWithCallback(_keepPauses, keep => _keepPauses = keep, TazLang.Get("scriptsteps_pauses"))
-        ), 2, 0, colspan: 2);
-        _stepPart.AddWidget(_message, 3, 0, colspan: 2);
+        ), 3, 0, colspan: 2);
+        _stepPart.AddWidget(_message, 4, 0, colspan: 2);
     }
 
     private static WrapPanel Bar(params Widget[] widgets)
@@ -293,6 +297,13 @@ public sealed class ScriptStepsWindow : MyraControl
         }
         else
             _message.Text = TazLang.Get("scriptsteps_not_saved");
+    }
+
+    private void AddIf()
+    {
+        var step = new ScriptStep { Kind = ScriptStepKind.If };
+        StepConditions.Choose(step, StepCheck.Health);
+        Add(step);
     }
 
     private void Add(ScriptStep step)

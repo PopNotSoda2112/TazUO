@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using ClassicUO.Configuration;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.LegionScripting.Steps;
+using Microsoft.Xna.Framework;
 using Myra.Graphics2D.UI;
 
 namespace ClassicUO.Game.UI.MyraWindows.Widgets.Scripts;
@@ -16,11 +17,13 @@ public sealed class ScriptStepDetails : VerticalStackPanel
     private const float LONGEST_WAIT = 3600;
     private const int MOST_ITEMS = 60000;
 
+    private static readonly StepCheck[] _checks = Enum.GetValues<StepCheck>();
+
     private readonly StepEditor _editor;
     private readonly World _world;
     private readonly GameStepWorld _things;
     private ScriptStep? _shown;
-    private (StepAim Aim, uint Serial, uint Destination, bool ToBackpack, StepSpot Spot) _shownWith;
+    private (StepAim Aim, uint Serial, uint Destination, bool ToBackpack, StepSpot Spot, StepCheck Check) _shownWith;
     private bool _wasRecording;
     private Action<object>? _pick;
 
@@ -41,12 +44,16 @@ public sealed class ScriptStepDetails : VerticalStackPanel
     public void Refresh()
     {
         ScriptStep? step = _editor.IsRecording ? null : _editor.Step;
-        var with = step == null ? default : (step.Aim, step.Serial, step.Destination, step.ToBackpack, step.Spot);
+        var with = step == null ? default : (step.Aim, step.Serial, step.Destination, step.ToBackpack, step.Spot, step.Check);
 
         if (ReferenceEquals(step, _shown) && with == _shownWith && _wasRecording == _editor.IsRecording && Widgets.Count > 0)
             return;
 
         CancelPick();
+
+        if (!ReferenceEquals(step, _shown) && Parent is ScrollViewer view)
+            view.ScrollPosition = Point.Zero;
+
         _shown = step;
         _shownWith = with;
         _wasRecording = _editor.IsRecording;
@@ -59,7 +66,7 @@ public sealed class ScriptStepDetails : VerticalStackPanel
             return;
         }
 
-        AddButtons();
+        AddButtons(step);
         AddFields(step);
     }
 
@@ -73,17 +80,18 @@ public sealed class ScriptStepDetails : VerticalStackPanel
             _world.TargetManager.CancelTarget();
     }
 
-    private void AddButtons() => Widgets.Add(new HorizontalStackPanel
+    private void AddButtons(ScriptStep step)
     {
-        Spacing = 2,
-        Widgets =
-        {
-            new MyraButton(TazLang.Get("scriptsteps_up"), () => _editor.Move(-1)),
-            new MyraButton(TazLang.Get("scriptsteps_down"), () => _editor.Move(1)),
-            new MyraButton(TazLang.Get("scriptsteps_copy"), _editor.Repeat),
-            new MyraButton(TazLang.Get("scriptsteps_remove"), _editor.Remove)
-        }
-    });
+        var bar = new HorizontalStackPanel { Spacing = 2 };
+        bar.Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_up"), () => _editor.Move(false)));
+        bar.Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_down"), () => _editor.Move(true)));
+
+        if (!StepBlocks.IsMarker(step))
+            bar.Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_copy"), _editor.Repeat));
+
+        bar.Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_remove"), _editor.Remove));
+        Widgets.Add(bar);
+    }
 
     private void AddFields(ScriptStep step)
     {
@@ -163,8 +171,106 @@ public sealed class ScriptStepDetails : VerticalStackPanel
                 Say(step.EndsElsewhere ? "scriptsteps_walk_elsewhere" : "scriptsteps_walk");
 
                 break;
+
+            case ScriptStepKind.If:
+                AddCondition(step);
+
+                break;
+
+            case ScriptStepKind.Otherwise:
+                Say("scriptsteps_otherwise");
+
+                break;
+
+            case ScriptStepKind.EndIf:
+                Say("scriptsteps_endif");
+
+                break;
         }
     }
+
+    private void AddCondition(ScriptStep step)
+    {
+        var choice = new ComboView { Width = TEXT_WIDTH };
+
+        foreach (StepCheck check in _checks)
+            choice.ListView.Widgets.Add(new Label { Text = TazLang.Get("scriptsteps_check_" + check.ToString().ToLowerInvariant()) });
+
+        choice.ListView.SelectedIndex = Array.IndexOf(_checks, step.Check);
+        choice.ListView.SelectedIndexChanged += (_, _) =>
+        {
+            if (choice.ListView.SelectedIndex is { } index && _checks[index] != step.Check)
+                Later(() => _editor.Do(() => StepConditions.Choose(step, _checks[index])));
+        };
+
+        AddLabelled("scriptsteps_check", choice);
+        AddCheckFields(step);
+        Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_add_otherwise"), _editor.AddOtherwise));
+    }
+
+    private void AddCheckFields(ScriptStep step)
+    {
+        if (step.Check == StepCheck.Carrying)
+        {
+            Widgets.Add(new MyraLabel(StepDescriber.NameOr(step.Name), MyraLabel.TextStyle.P));
+            AddPick(step);
+            AddSameColour(step);
+        }
+
+        if (step.Check is StepCheck.Journal or StepCheck.Effect)
+            AddText(step.Check == StepCheck.Journal ? "scriptsteps_journal" : "scriptsteps_effect", step.Text, text => step.Text = text);
+
+        if (StepConditions.Compares(step.Check))
+        {
+            AddEither("scriptsteps_below", "scriptsteps_from", step.Below, below => step.Below = below);
+            AddLevel(step, null);
+        }
+        else
+        {
+            AddEither("scriptsteps_so", "scriptsteps_not_so", !step.Not, so => step.Not = !so);
+
+            if (step.Check == StepCheck.EnemyNear)
+                AddLevel(step, "scriptsteps_tiles");
+        }
+
+        if (StepConditions.HasMaximum(step.Check))
+        {
+            Widgets.Add(MyraCheckButton.CreateWithCallback(
+                step.Percent,
+                percent => _editor.Do(() => step.Percent = percent),
+                TazLang.Get("scriptsteps_percent")
+            ));
+        }
+    }
+
+    private void AddEither(string first, string second, bool isFirst, Action<bool> change)
+    {
+        var choice = new RadioGroup<bool>(
+            TazLang.Get("scriptsteps_when"),
+            isFirst,
+            new RadioOption<bool>(true, TazLang.Get(first)),
+            new RadioOption<bool>(false, TazLang.Get(second))
+        );
+        choice.SelectionChanged += (_, chosen) => _editor.Do(() => change(chosen));
+        Widgets.Add(choice);
+    }
+
+    private void AddLevel(ScriptStep step, string? label)
+    {
+        var box = new IntegerInputBox { MinValue = 0, MaxValue = MOST_ITEMS, Width = NUMBER_WIDTH, Value = step.Level };
+        box.ValueChanged += (_, args) => _editor.Do(() => step.Level = args.NewValue, box);
+
+        if (label != null)
+            Say(label);
+
+        Widgets.Add(box);
+    }
+
+    private void AddSameColour(ScriptStep step) => Widgets.Add(MyraCheckButton.CreateWithCallback(
+        step.SameColour,
+        same => _editor.Do(() => step.SameColour = same),
+        TazLang.Get("scriptsteps_same_colour")
+    ));
 
     private void AddMove(ScriptStep step)
     {
@@ -212,13 +318,7 @@ public sealed class ScriptStepDetails : VerticalStackPanel
         }
 
         if (step.Aim == StepAim.AnyOfKind)
-        {
-            Widgets.Add(MyraCheckButton.CreateWithCallback(
-                step.SameColour,
-                same => _editor.Do(() => step.SameColour = same),
-                TazLang.Get("scriptsteps_same_colour")
-            ));
-        }
+            AddSameColour(step);
     }
 
     private static string AimText(ScriptStep step, StepAim aim) => aim switch
@@ -235,7 +335,8 @@ public sealed class ScriptStepDetails : VerticalStackPanel
 
     private void AddPick(ScriptStep step) => Widgets.Add(new MyraButton(TazLang.Get("scriptsteps_pick"), () => Pick(step, picked =>
     {
-        if (picked is Entity target)
+        // Only items can be counted
+        if (picked is Entity target && (step.Kind != ScriptStepKind.If || target is Item))
             StepRecorder.PointAt(step, target.Serial, _things);
     })));
 
