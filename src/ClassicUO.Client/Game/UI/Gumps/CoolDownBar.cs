@@ -11,6 +11,12 @@ namespace ClassicUO.Game.UI.Gumps
     public class CoolDownBar : Gump
     {
         public const int COOL_DOWN_WIDTH = 180, COOL_DOWN_HEIGHT = 30;
+
+        /// <summary>
+        /// Buffs without a time limit arrive with weeks left, while a timed one can't pass 18 hours.
+        /// </summary>
+        private static readonly TimeSpan LongestTimer = TimeSpan.FromDays(1);
+
         public static int DEFAULT_X => ProfileManager.CurrentProfile.CoolDownX;
         public static int DEFAULT_Y => ProfileManager.CurrentProfile.CoolDownY;
 
@@ -19,6 +25,7 @@ namespace ClassicUO.Game.UI.Gumps
         private DateTime expire;
         private TimeSpan duration;
         private int startX, startY;
+        private int shownSeconds = -1;
         public string Name { get; }
         private readonly bool isBuffBar;
 
@@ -155,6 +162,23 @@ namespace ClassicUO.Game.UI.Gumps
             timerText.Y = COOL_DOWN_HEIGHT - timerText.Height - 2;
         }
 
+        /// <summary>
+        /// Formats a buff's time left as seconds, minutes:seconds or hours:minutes:seconds, whichever is shortest.
+        /// </summary>
+        /// <param name="seconds">The whole seconds left</param>
+        /// <returns>The text for the bar</returns>
+        internal static string FormatRemaining(int seconds)
+        {
+            if (seconds < 60)
+                return seconds.ToString();
+
+            int minutes = seconds / 60;
+
+            return minutes < 60
+                ? $"{minutes}:{seconds % 60:00}"
+                : $"{minutes / 60}:{minutes % 60:00}:{seconds % 60:00}";
+        }
+
         public TimeSpan Remaining => expire - DateTime.Now;
 
         public void Update(TimeSpan? maxValue = null, TimeSpan? currentValue = null)
@@ -204,13 +228,20 @@ namespace ClassicUO.Game.UI.Gumps
 
             TimeSpan remaing = expire - DateTime.Now;
 
-            if (remaing < TimeSpan.FromMinutes(60))
+            if (remaing < LongestTimer)
             {
                 int offset = 0;
                 if (gumpPic != null)
                     offset = gumpPic.Width;
                 foreground.Width = Math.Max(0, Math.Min(COOL_DOWN_WIDTH - offset, (int)((remaing.TotalSeconds / duration.TotalSeconds) * (COOL_DOWN_WIDTH - offset))));
-                SetText(timerText, ((int)remaing.TotalSeconds).ToString());
+
+                int seconds = (int)remaing.TotalSeconds;
+
+                if (seconds != shownSeconds)
+                {
+                    shownSeconds = seconds;
+                    SetText(timerText, isBuffBar ? FormatRemaining(seconds) : seconds.ToString());
+                }
             }
 
             base.Draw(batcher, x, y);
