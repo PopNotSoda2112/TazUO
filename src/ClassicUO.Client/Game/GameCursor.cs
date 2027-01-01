@@ -10,6 +10,7 @@ using ClassicUO.Game.Scenes;
 using ClassicUO.Game.UI;
 using ClassicUO.Input;
 using ClassicUO.Game.UI.Controls;
+using ClassicUO.Game.UI.Gumps;
 using ClassicUO.Renderer;
 using ClassicUO.Utility.Logging;
 using Microsoft.Xna.Framework;
@@ -531,10 +532,33 @@ namespace ClassicUO.Game
             _cursorVisual = visual;
         }
 
+        // Debuff icons are drawn beside their health bar, so they are on no control; the bar next to it may lie below them
+        private bool DrawDebuffToolTip(UltimaBatcher2D batcher, Point position)
+        {
+            string text = DebuffStrip.TakeHoveredText();
+            IGui over = UIManager.MouseOverControl;
+
+            if (text == null || Mouse.IsDragging || ItemHold.Enabled || (!UIManager.IsMouseOverWorld && over is not BaseHealthBarGump && over?.RootParent is not BaseHealthBarGump))
+                return false;
+
+            if (_tooltip.Text != text)
+            {
+                _tooltip.Clear();
+                _tooltip.SetText(text);
+            }
+
+            _tooltip.Draw(batcher, position.X, position.Y);
+
+            return true;
+        }
+
         private void DrawToolTip(UltimaBatcher2D batcher, Point position)
         {
             // A control may prepend a line (e.g. a counter cell's keybind) to whatever tooltip it shows.
             _tooltip.Prefix = (UIManager.MouseOverControl as Control)?.TooltipPrefix;
+
+            if (DrawDebuffToolTip(batcher, position))
+                return;
 
             if (Client.Game.Scene is GameScene gs)
             {
