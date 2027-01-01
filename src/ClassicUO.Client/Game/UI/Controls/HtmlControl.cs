@@ -17,6 +17,8 @@ namespace ClassicUO.Game.UI.Controls
     {
         private RenderedText _gameText;
         private ScrollBarBase _scrollBar;
+        private int? _textMargin;
+        private bool _textIsOld;
 
         public HtmlControl(List<string> parts, string[] lines) : this()
         {
@@ -224,6 +226,33 @@ namespace ClassicUO.Game.UI.Controls
             return this;
         }
 
+        /// <summary>Changes the size and wraps the text again, which waits until the text is drawn</summary>
+        /// <param name="width">The new width</param>
+        /// <param name="height">The new height</param>
+        internal void Resize(int width, int height)
+        {
+            if (_gameText == null || (width == Width && height == Height))
+                return;
+
+            if (width != Width)
+            {
+                _textMargin ??= (int)Math.Round(Width / InternalScale) - _gameText.MaxWidth;
+                _gameText.MaxWidth = Math.Max(1, (int)Math.Round(width / InternalScale) - _textMargin.Value);
+                _textIsOld = true;
+            }
+
+            Width = width;
+            Height = height;
+
+            if (_scrollBar != null)
+            {
+                _scrollBar.X = Width - 14;
+                _scrollBar.UpdateHeight(Height);
+            }
+
+            WantUpdateSize = true;
+        }
+
         public override void OnMouseWheel(MouseEventType delta)
         {
             // In a scrolling list the wheel belongs to the list, not to text that shows no scroll bar
@@ -278,6 +307,13 @@ namespace ClassicUO.Game.UI.Controls
             if (IsDisposed)
             {
                 return false;
+            }
+
+            if (_textIsOld)
+            {
+                _textIsOld = false;
+                _gameText?.CreateTexture();
+                WantUpdateSize = true;
             }
 
             if (batcher.ClipBegin(x, y, Width, Height))
