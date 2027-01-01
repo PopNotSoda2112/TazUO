@@ -134,6 +134,10 @@ namespace ClassicUO.Game.UI.Controls
             _scrollBar.Height = height;
         }
 
+        /// <summary>Moves the scroll bar, within its limits</summary>
+        /// <param name="value">How far down, in pixels</param>
+        protected void ScrollTo(int value) => _scrollBar.Value = value;
+
         public void ResetScrollbarPosition() => _scrollBar?.ResetScrollPosition();
 
         public int ScrollBarWidth()

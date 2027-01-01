@@ -155,6 +155,20 @@ internal static class EnhancedOutgoingPackets
     }
 
     /// <summary>
+    /// Tells our server that this client can keep a gump open between clicks ("waitforanswer"), keep a list's place in
+    /// "scrollarea", and fit an item's picture in a box ("itempicture")
+    /// </summary>
+    public static void Send_SteadyGumpsSupport(this AsyncNetClient socket)
+    {
+        const ushort STEADY_GUMPS = 0xFE0B;
+
+        StackDataWriter writer = StartExtendedCommand(STEADY_GUMPS, 0);
+
+        socket.Send(writer.BufferWritten);
+        writer.Dispose();
+    }
+
+    /// <summary>
     /// Asks our server for the places the character has discovered (<see cref="EnhancedPacketType.MapPlaces"/>). It keeps
     /// telling this client about new ones.
     /// </summary>

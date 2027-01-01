@@ -45,6 +45,20 @@ namespace ClassicUO.Game.UI.Gumps
 
         public float AlphaOffset = 0;
 
+        /// <summary>How long a gump with <see cref="WaitsForAnswer"/> stays after a click the server doesn't answer</summary>
+        private const uint LONGEST_WAIT = 1500;
+
+        private uint _waitEnds;
+
+        /// <summary>
+        /// Whether the gump stays on screen after a click until the server sends its replacement or closes it, so a gump
+        /// that keeps reopening doesn't blink
+        /// </summary>
+        public bool WaitsForAnswer { get; set; }
+
+        /// <summary>Whether a click was sent and the gump is only still here until the server answers</summary>
+        public bool IsWaiting { get; private set; }
+
         public override void OnMouseWheel(MouseEventType delta)
         {
             base.OnMouseWheel(delta);
@@ -95,6 +109,12 @@ namespace ClassicUO.Game.UI.Gumps
 
         public override void Update()
         {
+            if (IsWaiting && Time.Ticks >= _waitEnds)
+            {
+                Dispose();
+                return;
+            }
+
             if (InvalidateContents)
             {
                 UpdateContents();
@@ -303,6 +323,14 @@ namespace ClassicUO.Game.UI.Gumps
 
         public override void OnButtonClick(int buttonID)
         {
+            if (IsWaiting)
+            {
+                if (buttonID == 0)
+                    Dispose();
+
+                return;
+            }
+
             if (!IsDisposed && LocalSerial != 0)
             {
                 var switches = new List<uint>();
@@ -342,6 +370,13 @@ namespace ClassicUO.Game.UI.Gumps
                 else
                 {
                     UIManager.RemovePosition(ServerSerial);
+                }
+
+                if (WaitsForAnswer && buttonID != 0)
+                {
+                    IsWaiting = true;
+                    _waitEnds = Time.Ticks + LONGEST_WAIT;
+                    return;
                 }
 
                 Dispose();
