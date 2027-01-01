@@ -8,7 +8,8 @@ namespace ClassicUO.Game.Data
     /// <summary>A harmful effect on a creature, as the Frost and Ember server reports it</summary>
     /// <param name="Graphic">The gump picture to draw</param>
     /// <param name="Ends">The <see cref="Now"/> it ends at, or 0 when it has no set time</param>
-    public readonly record struct MobileDebuff(ushort Graphic, long Ends)
+    /// <param name="Text">What it is called and does, or empty when the server doesn't say</param>
+    public readonly record struct MobileDebuff(ushort Graphic, long Ends, string Text = "")
     {
         /// <summary>The clock the ends are on. Not <see cref="Time.Ticks"/>, which falls behind when the client stalls.</summary>
         public static long Now => Environment.TickCount64;
@@ -33,7 +34,7 @@ namespace ClassicUO.Game.Data
 
         /// <summary>
         /// Reads the server's list of one creature's effects: a count, then for each a buff icon ID, a gump graphic
-        /// used when that ID is 0, and the milliseconds left (0 for no set time)
+        /// used when that ID is 0, and the milliseconds left (0 for no set time). A text for each may follow, in the same order.
         /// </summary>
         /// <param name="reader">The packet, after the creature's serial</param>
         /// <param name="now">The current <see cref="Now"/></param>
@@ -44,7 +45,7 @@ namespace ClassicUO.Game.Data
             const int FIRST_BUFF_ICON = 0x3E9;
 
             int count = reader.ReadUInt8();
-            var debuffs = new List<MobileDebuff>(count);
+            var listed = new List<MobileDebuff>(count);
 
             for (int i = 0; i < count && reader.Remaining >= 8; i++)
             {
@@ -55,11 +56,23 @@ namespace ClassicUO.Game.Data
                 if (index >= 0)
                     graphic = index < buffGraphics.Length ? buffGraphics[index] : (ushort)0;
 
-                if (graphic != 0)
-                    debuffs.Add(new MobileDebuff(graphic, left == 0 ? 0 : now + left));
+                listed.Add(new MobileDebuff(graphic, left == 0 ? 0 : now + left));
             }
 
-            return debuffs.Count == 0 ? null : debuffs.ToArray();
+            for (int i = 0; i < listed.Count && reader.Remaining >= 2; i++)
+            {
+                int length = reader.ReadUInt16BE();
+
+                if (length > reader.Remaining)
+                    break;
+
+                if (length > 0)
+                    listed[i] = listed[i] with { Text = reader.ReadUTF8(length) };
+            }
+
+            listed.RemoveAll(debuff => debuff.Graphic == 0);
+
+            return listed.Count == 0 ? null : listed.ToArray();
         }
     }
 }

@@ -2,6 +2,7 @@
 using System;
 using ClassicUO.Assets;
 using ClassicUO.Game.Data;
+using ClassicUO.Input;
 using ClassicUO.Renderer;
 using Microsoft.Xna.Framework;
 
@@ -14,6 +15,18 @@ namespace ClassicUO.Game.UI
         private const int GAP = 2;
         private const int PER_ROW = 8;
         private const int BAR_GAP = 4;
+
+        private static string? _hoveredText;
+
+        /// <summary>The text of the icon under the mouse in the frame being drawn; asking clears it</summary>
+        /// <returns>The text, or null when the mouse is on no icon that has one.</returns>
+        public static string? TakeHoveredText()
+        {
+            string? text = _hoveredText;
+            _hoveredText = null;
+
+            return text;
+        }
 
         /// <summary>Draws the running debuffs right of the bar, or left of it when the window ends; call it every frame</summary>
         /// <param name="batcher">The batch to draw in</param>
@@ -45,7 +58,12 @@ namespace ClassicUO.Game.UI
                 int x = left + drawn % PER_ROW * (ICON_SIZE + GAP);
                 int y = top + drawn / PER_ROW * (ICON_SIZE + GAP);
 
-                batcher.Draw(icon.Texture, new Rectangle(x, y, ICON_SIZE, ICON_SIZE), icon.UV, iconHue);
+                var bounds = new Rectangle(x, y, ICON_SIZE, ICON_SIZE);
+
+                if (debuff.Text.Length > 0 && bounds.Contains(Mouse.Position))
+                    _hoveredText = debuff.Text;
+
+                batcher.Draw(icon.Texture, bounds, icon.UV, iconHue);
                 DrawCountdown(batcher, debuff.TimeLeft(now), x, y);
 
                 drawn++;
