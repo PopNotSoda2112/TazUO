@@ -1,2135 +1,612 @@
-﻿// SPDX-License-Identifier: BSD-2-Clause
+#nullable enable
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ClassicUO.Assets;
+using ClassicUO.Configuration;
 using ClassicUO.Game.Data;
 using ClassicUO.Game.GameObjects;
 using ClassicUO.Game.Managers;
 using ClassicUO.Game.UI.Controls;
-using ClassicUO.Assets;
 using ClassicUO.Network;
 using Microsoft.Xna.Framework;
-using ClassicUO.Game.Scenes;
-using ClassicUO.Configuration;
 
-namespace ClassicUO.Game.UI.Gumps
+namespace ClassicUO.Game.UI.Gumps;
+
+/// <summary>
+/// The house designer: styles on the left, their pieces in the middle, the floors on the right, and a bar with the
+/// tools and totals along the bottom, which is all that shows while it's folded. Everything is placed for the smallest
+/// size, and then stretches to the size the player dragged the window to.
+/// </summary>
+public sealed class HouseCustomizationGump : Gump
 {
-    public class HouseCustomizationGump : Gump
+    private const int WIDTH = 900, HEIGHT = 306, BAR_HEIGHT = 50;
+    private const int MARGIN = 10, INSIDE = 10;
+    private const int PANEL_TOP = 42, PANEL_HEIGHT = 214;
+    private const int STYLES_WIDTH = 204, PIECES_X = 220, PIECES_WIDTH = 460, FLOORS_X = 686, FLOORS_WIDTH = 204;
+    private const int STYLE_ROW = 25, FLOOR_ROW = 27;
+    private const int PIECES_INNER_WIDTH = PIECES_WIDTH - INSIDE - 4;
+    private const int ROOF_BAR = 42, LOWEST_ROOF = 1, HIGHEST_ROOF = 6;
+    private const int SCREEN_MARGIN = 40;
+    private const ushort PAINTING = 7028, ARROW = 4005, CROSS = 4017, FOLD = 0x15E2, UNFOLD = 0x15E0;
+
+    private static readonly (CUSTOM_HOUSE_GUMP_STATE State, string Name)[] _tabs =
+    [
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL, "walls"),
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR, "doors"),
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR, "floors"),
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR, "stairs"),
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF, "roofs"),
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC, "extras"),
+        (CUSTOM_HOUSE_GUMP_STATE.CHGS_MENU, "design")
+    ];
+
+    private static readonly (CUSTOM_HOUSE_FLOOR_VISION_STATE State, string Name)[] _views =
+    [
+        (CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL, "see_all"),
+        (CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_TRANSPARENT_CONTENT, "see_faded"),
+        (CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_HIDE_CONTENT, "see_floor"),
+        (CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_HIDE_ALL, "see_nothing")
+    ];
+
+    private static readonly GumpStretch
+        _filling = new(0, 0, 100, 100),
+        _taller = new(0, 0, 0, 100),
+        _middle = new(50, 0, 0, 0),
+        _right = new(100, 0, 0, 0),
+        _rightAndTaller = new(100, 0, 0, 100),
+        _bottom = new(0, 100, 0, 0),
+        _bottomAndWider = new(0, 100, 100, 0),
+        _bottomMiddle = new(50, 100, 0, 0),
+        _bottomRight = new(100, 100, 0, 0);
+
+    /// <summary>Where the open window was last left, so that it opens there again</summary>
+    private static Point? _lastPlace;
+
+    private readonly HouseCustomizationManager _house;
+    private readonly Dictionary<CUSTOM_HOUSE_GUMP_STATE, List<HouseStyle>> _styles;
+
+    /// <summary>The parts of the panels, which are replaced when what they show changes</summary>
+    private readonly List<Control> _stylesPart = [], _piecesPart = [], _floorsPart = [];
+
+    /// <summary>The place of each control in the smallest window, and how it changes in a larger one</summary>
+    private readonly Dictionary<Control, (Rectangle Box, GumpStretch Stretch)> _places = [];
+
+    private Point _size;
+    private HousePieceLayout _layout;
+    private PaintedText? _pieceCount, _doorCount, _worth;
+    private (CUSTOM_HOUSE_GUMP_STATE State, int Style) _shown;
+    private (string Question, Action Yes)? _question;
+    private bool _isFolded, _isSaved;
+
+    /// <param name="world">The world</param>
+    /// <param name="serial">The house's foundation</param>
+    public HouseCustomizationGump(World world, uint serial) : base(world, serial, 0)
     {
-        private readonly HouseCustomizationManager _customHouseManager;
-        private readonly DataBox _dataBox;
-        private readonly DataBox _dataBoxGUI;
-        private readonly GumpPic _gumpPic;
-        private readonly Label _textComponents;
-        private readonly Label _textCost;
-        private readonly Label _textFixtures;
+        CanMove = true;
+        AcceptMouseInput = true;
+        CanCloseWithRightClick = true;
+        WantUpdateSize = false;
 
-        public HouseCustomizationGump(World world, uint serial, int x, int y) : base(world, serial, 0)
+        _house = new HouseCustomizationManager(world, serial);
+        World.CustomHouseManager = _house;
+        SetOtherHousesState(false);
+
+        _styles = new Dictionary<CUSTOM_HOUSE_GUMP_STATE, List<HouseStyle>>
         {
-            X = x;
-            Y = y;
-            CanMove = true;
-            AcceptMouseInput = false;
-            CanCloseWithRightClick = true;
-            _customHouseManager = new HouseCustomizationManager(world, serial);
-            World.CustomHouseManager = _customHouseManager;
-            SetOtherHousesState(false);
+            [CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL] = HouseStyles.OfWalls(_house.Walls),
+            [CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR] = HouseStyles.OfDoors(_house.Doors),
+            [CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR] = HouseStyles.OfFloors(_house.Floors),
+            [CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR] = HouseStyles.OfStairs(_house.Stairs),
+            [CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF] = HouseStyles.OfRoofs(_house.Roofs),
+            [CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC] = HouseStyles.OfExtras(_house.Miscs)
+        };
 
-            Add(new GumpPicTiled(121, 36, 397, 120, 0x0E14));
+        var screen = new Point(ScaleHelper.LogicalWindowWidth, ScaleHelper.LogicalWindowHeight);
+        Point wanted = ProfileManager.CurrentProfile?.HouseDesignerSize ?? Point.Zero;
+        _size = GumpResizer.Fit(new Point(Math.Max(WIDTH, wanted.X), Math.Max(HEIGHT, wanted.Y)), screen, 1, Smallest);
 
-            _dataBox = new DataBox(0, 0, 0, 0)
-            {
-                WantUpdateSize = true,
-                CanMove = false,
-                AcceptMouseInput = false
-            };
+        Point place = _lastPlace ?? new Point((screen.X - _size.X) / 2, screen.Y - _size.Y - SCREEN_MARGIN);
+        X = Math.Clamp(place.X, 0, Math.Max(0, screen.X - _size.X));
+        Y = Math.Clamp(place.Y, 0, Math.Max(0, screen.Y - _size.Y));
 
-            Add(_dataBox);
+        Build();
+    }
 
-            Add(new GumpPic(0, 17, 0x55F0, 0));
+    /// <summary>Where the house's pieces have changed, or the chosen piece: brings the window up to date</summary>
+    public void Refresh()
+    {
+        if (IsDisposed)
+            return;
 
-            _gumpPic = new GumpPic(
-                486,
-                17,
-                (ushort)(_customHouseManager.FloorCount == 4 ? 0x55F2 : 0x55F9),
-                0
-            );
-            Add(_gumpPic);
+        if (!_isFolded && _shown != (_house.State, _house.Style))
+            ShowStyle();
 
-            Add(new GumpPicTiled(153, 17, 333, 154, 0x55F1));
+        UpdateTotals();
+    }
 
-            var button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_WALL,
-                0x5654,
-                0x5656,
-                0x5655
-            )
-            {
-                X = 9,
-                Y = 41,
-                ButtonAction = ButtonAction.Activate
-            };
+    public override void Dispose()
+    {
+        if (IsDisposed)
+            return;
 
-            button.SetTooltip(TazLang.Get("walls"));
-            Add(button);
+        if (ProfileManager.CurrentProfile != null)
+            ProfileManager.CurrentProfile.HouseDesignerSize = _size;
 
-            button = new Button((int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_DOOR, 0x5657, 0x5659, 0x5658)
-            {
-                X = 39,
-                Y = 40,
-                ButtonAction = ButtonAction.Activate
-            };
+        _lastPlace = new Point(X, _isFolded ? Y - FoldedBy : Y);
+        SetOtherHousesState(true);
+        World.CustomHouseManager = null;
+        AsyncNetClient.Socket.Send_CustomHouseBuildingExit(World);
+        World.TargetManager.CancelTarget();
+        base.Dispose();
+    }
 
-            button.SetTooltip(TazLang.Get("doors"));
-            Add(button);
+    private static Point Smallest => new(WIDTH, HEIGHT);
 
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_FLOOR,
-                0x565A,
-                0x565C,
-                0x565B
-            )
-            {
-                X = 70,
-                Y = 40,
-                ButtonAction = ButtonAction.Activate
-            };
+    private int FoldedBy => _size.Y - BAR_HEIGHT;
 
-            button.SetTooltip(TazLang.Get("floors"));
-            Add(button);
+    /// <summary>How much larger the window is than its smallest size</summary>
+    private Point Gained => new(_size.X - WIDTH, _isFolded ? 0 : _size.Y - HEIGHT);
 
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_STAIR,
-                0x565D,
-                0x565F,
-                0x565E
-            )
-            {
-                X = 9,
-                Y = 72,
-                ButtonAction = ButtonAction.Activate
-            };
+    private void Resize(Point size)
+    {
+        _size = size;
 
-            button.SetTooltip(TazLang.Get("stairs"));
-            Add(button);
+        foreach (Control control in _places.Keys)
+            Stretch(control);
 
-            button = new Button((int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_ROOF, 0x5788, 0x578A, 0x5789)
-            {
-                X = 39,
-                Y = 72,
-                ButtonAction = ButtonAction.Activate
-            };
+        if (_styles.TryGetValue(_house.State, out List<HouseStyle>? styles) && ChosenStyle(styles) is { } style && LayoutOf(style) != _layout)
+            ShowPieces(style);
+    }
 
-            button.SetTooltip(TazLang.Get("roofs"));
-            Add(button);
+    private void Place(Control control, GumpStretch stretch)
+    {
+        _places[control] = (new Rectangle(control.X, control.Y, control.Width, control.Height), stretch);
+        Stretch(control);
+        Add(control);
+    }
 
-            button = new Button((int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_MISC, 0x5663, 0x5665, 0x5664)
-            {
-                X = 69,
-                Y = 72,
-                ButtonAction = ButtonAction.Activate
-            };
+    private void Stretch(Control control)
+    {
+        (Rectangle smallest, GumpStretch stretch) = _places[control];
+        Rectangle box = stretch.Apply(smallest, Point.Zero, Gained, 1);
+        control.X = box.X;
+        control.Y = box.Y;
+        control.Width = box.Width;
 
-            button.SetTooltip(TazLang.Get("miscellaneous"));
-            Add(button);
+        if (control is ScrollArea list)
+            list.SetHeight(box.Height);
+        else
+            control.Height = box.Height;
+    }
 
-            button = new Button((int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_MENU, 0x566C, 0x566E, 0x566D)
-            {
-                X = 69,
-                Y = 100,
-                ButtonAction = ButtonAction.Activate
-            };
+    private static string Text(string key) => TazLang.Get($"house_designer_{key}");
 
-            button.SetTooltip(TazLang.Get("system_menu"));
-            Add(button);
+    private static string Text(string key, params object[] values) => string.Format(Text(key), values);
 
-            _textComponents = new Label(string.Empty, false, 0x0481, font: 9)
-            {
-                X = 82,
-                Y = 142,
-                AcceptMouseInput = true
-            };
-
-            Add(_textComponents);
-
-            var text = new Label(":", false, 0x0481, font: 9) { X = 84, Y = 142 };
-
-            Add(text);
-
-            _textFixtures = new Label(string.Empty, false, 0x0481, font: 9)
-            {
-                X = 94,
-                Y = 142,
-                AcceptMouseInput = true
-            };
-
-            Add(_textFixtures);
-
-            _textCost = new Label(string.Empty, false, 0x0481, font: 9)
-            {
-                X = 524,
-                Y = 142,
-                AcceptMouseInput = true
-            };
-
-            _textCost.SetTooltip(TazLang.Get("cost"));
-            Add(_textCost);
-
-            //HitBox box = new HitBox(36, 137, 84, 23)
-            //{
-            //    Priority = ClickPriority.Default
-            //};
-            //Add(box);
-
-            //HitBox box = new HitBox(522, 137, 84, 23)
-            //{
-            //    Priority = ClickPriority.Default
-            //};
-            //Add(box);
-
-            _dataBoxGUI = new DataBox(0, 0, 0, 0)
-            {
-                WantUpdateSize = true,
-                CanMove = false,
-                AcceptMouseInput = false
-            };
-
-            Add(_dataBoxGUI);
-
-            UpdateMaxPage();
-            Update();
-        }
-
-        private void SetOtherHousesState(bool visible)
+    private void SetOtherHousesState(bool visible)
+    {
+        foreach (Multi multi in World.HouseManager.Houses.Where(s => s.Serial != LocalSerial).SelectMany(s => s.Components))
         {
-            foreach (Multi multi in World.HouseManager.Houses.Where(s => s.Serial != LocalSerial)
-                                       .SelectMany(s => s.Components))
-            {
-                if (visible)
-                    multi.State &= ~CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_IGNORE_IN_RENDER;
-                else
-                    multi.State |= CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_IGNORE_IN_RENDER;
-            }
-        }
-
-        public new void Update()
-        {
-            _dataBox.Clear();
-            _dataBoxGUI.Clear();
-
-            _gumpPic.Graphic = (ushort)(_customHouseManager.FloorCount == 4 ? 0x55F2 : 0x55F9);
-
-            var button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_ERASE,
-                (ushort)(0x5666 + (_customHouseManager.Erasing ? 1 : 0)),
-                0x5668,
-                0x5667
-            )
-            {
-                X = 9,
-                Y = 100,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(TazLang.Get("erase"));
-            _dataBoxGUI.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_EYEDROPPER,
-                (ushort)(0x5669 + (_customHouseManager.SeekTile ? 1 : 0)),
-                0x566B,
-                0x566A
-            )
-            {
-                X = 39,
-                Y = 100,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(TazLang.Get("eyedropper_tool"));
-            Add(button);
-
-            ushort[] floorVisionGraphic1 = { 0x572E, 0x5734, 0x5731 };
-            ushort[] floorVisionGraphic2 = { 0x5725, 0x5728, 0x572B };
-            ushort[] floorVisionGraphic3 = { 0x571C, 0x571F, 0x5722 };
-
-            int[] associateGraphicTable = { 0, 1, 2, 1, 2, 1, 2 };
-
-            ushort floorVisionGraphic = floorVisionGraphic1[
-                associateGraphicTable[_customHouseManager.FloorVisionState[0]]
-            ];
-
-            int graphicOffset = _customHouseManager.CurrentFloor == 1 ? 3 : 0;
-            int graphicOffset2 = _customHouseManager.CurrentFloor == 1 ? 4 : 0;
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_1,
-                floorVisionGraphic,
-                (ushort)(floorVisionGraphic + 2),
-                (ushort)(floorVisionGraphic + 1)
-            )
-            {
-                X = 533,
-                Y = 108,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(string.Format(TazLang.Get("store0_visibility"), 1));
-            _dataBoxGUI.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_1,
-                (ushort)(0x56CD + graphicOffset2),
-                0x56D1,
-                (ushort)(0x56CD + graphicOffset2)
-            )
-            {
-                X = 583,
-                Y = 96,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 1));
-            _dataBoxGUI.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_1,
-                (ushort)(0x56F6 + graphicOffset),
-                (ushort)(0x56F8 + graphicOffset),
-                (ushort)(0x56F7 + graphicOffset)
-            )
-            {
-                X = 623,
-                Y = 103,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 1));
-            _dataBoxGUI.Add(button);
-
-            floorVisionGraphic = floorVisionGraphic2[
-                associateGraphicTable[_customHouseManager.FloorVisionState[1]]
-            ];
-            graphicOffset = _customHouseManager.CurrentFloor == 2 ? 3 : 0;
-            graphicOffset2 = _customHouseManager.CurrentFloor == 2 ? 4 : 0;
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_2,
-                floorVisionGraphic,
-                (ushort)(floorVisionGraphic + 2),
-                (ushort)(floorVisionGraphic + 1)
-            )
-            {
-                X = 533,
-                Y = 86,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(string.Format(TazLang.Get("store0_visibility"), 2));
-            _dataBoxGUI.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_2,
-                (ushort)(0x56CE + graphicOffset2),
-                0x56D2,
-                (ushort)(0x56CE + graphicOffset2)
-            )
-            {
-                X = 583,
-                Y = 73,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 2));
-            _dataBoxGUI.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_2,
-                (ushort)(0x56F0 + graphicOffset),
-                (ushort)(0x56F2 + graphicOffset),
-                (ushort)(0x56F1 + graphicOffset)
-            )
-            {
-                X = 623,
-                Y = 86,
-                ButtonAction = ButtonAction.Activate
-            };
-
-            button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 2));
-            _dataBoxGUI.Add(button);
-
-            graphicOffset = _customHouseManager.CurrentFloor == 3 ? 3 : 0;
-            graphicOffset2 = _customHouseManager.CurrentFloor == 3 ? 4 : 0;
-
-            if (_customHouseManager.FloorCount == 4)
-            {
-                floorVisionGraphic = floorVisionGraphic2[
-                    associateGraphicTable[_customHouseManager.FloorVisionState[2]]
-                ];
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_3,
-                    floorVisionGraphic,
-                    (ushort)(floorVisionGraphic + 2),
-                    (ushort)(floorVisionGraphic + 1)
-                )
-                {
-                    X = 533,
-                    Y = 64,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("store0_visibility"), 3));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_3,
-                    (ushort)(0x56CE + graphicOffset2),
-                    0x56D2,
-                    (ushort)(0x56CE + graphicOffset2)
-                )
-                {
-                    X = 582,
-                    Y = 56,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 3));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_3,
-                    (ushort)(0x56F0 + graphicOffset),
-                    (ushort)(0x56F2 + graphicOffset),
-                    (ushort)(0x56F1 + graphicOffset)
-                )
-                {
-                    X = 623,
-                    Y = 69,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 3));
-                _dataBoxGUI.Add(button);
-
-                floorVisionGraphic = floorVisionGraphic2[
-                    associateGraphicTable[_customHouseManager.FloorVisionState[3]]
-                ];
-
-                graphicOffset = _customHouseManager.CurrentFloor == 4 ? 3 : 0;
-                graphicOffset2 = _customHouseManager.CurrentFloor == 4 ? 4 : 0;
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_4,
-                    floorVisionGraphic,
-                    (ushort)(floorVisionGraphic + 2),
-                    (ushort)(floorVisionGraphic + 1)
-                )
-                {
-                    X = 533,
-                    Y = 42,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("store0_visibility"), 4));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_4,
-                    (ushort)(0x56D0 + graphicOffset2),
-                    0x56D4,
-                    (ushort)(0x56D0 + graphicOffset2)
-                )
-                {
-                    X = 583,
-                    Y = 42,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 4));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_4,
-                    (ushort)(0x56EA + graphicOffset),
-                    (ushort)(0x56EC + graphicOffset),
-                    (ushort)(0x56EB + graphicOffset)
-                )
-                {
-                    X = 623,
-                    Y = 50,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 4));
-                _dataBoxGUI.Add(button);
-            }
+            if (visible)
+                multi.State &= ~CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_IGNORE_IN_RENDER;
             else
-            {
-                floorVisionGraphic = floorVisionGraphic2[
-                    associateGraphicTable[_customHouseManager.FloorVisionState[2]]
-                ];
+                multi.State |= CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_IGNORE_IN_RENDER;
+        }
+    }
 
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_3,
-                    floorVisionGraphic,
-                    (ushort)(floorVisionGraphic + 2),
-                    (ushort)(floorVisionGraphic + 1)
-                )
-                {
-                    X = 533,
-                    Y = 64,
-                    ButtonAction = ButtonAction.Activate
-                };
+    private void Build()
+    {
+        Clear();
+        _places.Clear();
+        _stylesPart.Clear();
+        _piecesPart.Clear();
+        _floorsPart.Clear();
 
-                button.SetTooltip(string.Format(TazLang.Get("store0_visibility"), 3));
-                _dataBoxGUI.Add(button);
+        Width = _size.X;
+        Height = _isFolded ? BAR_HEIGHT : _size.Y;
 
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_3,
-                    (ushort)(0x56D0 + graphicOffset2),
-                    0x56D4,
-                    (ushort)(0x56D0 + graphicOffset2)
-                )
-                {
-                    X = 582,
-                    Y = 56,
-                    ButtonAction = ButtonAction.Activate
-                };
+        var box = new Rectangle(0, 0, WIDTH, _isFolded ? BAR_HEIGHT : HEIGHT);
+        Place(new FillPicture(PAINTING, 0, box), _filling);
+        Place(new PaintedPanel(box, false), _filling);
 
-                button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 3));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_3,
-                    (ushort)(0x56EA + graphicOffset),
-                    (ushort)(0x56EC + graphicOffset),
-                    (ushort)(0x56EB + graphicOffset)
-                )
-                {
-                    X = 623,
-                    Y = 69,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(string.Format(TazLang.Get("go_to_story0"), 3));
-                _dataBoxGUI.Add(button);
-            }
-
-            switch (_customHouseManager.State)
-            {
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL:
-                    AddWall();
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR:
-                    AddDoor();
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR:
-                    AddFloor();
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR:
-                    AddStair();
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF:
-                    AddRoof();
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC:
-                    AddMisc();
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_MENU:
-                    AddMenu();
-
-                    break;
-            }
-
-            if (_customHouseManager.MaxPage > 1)
-            {
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_LIST_LEFT,
-                    0x5625,
-                    0x5627,
-                    0x5626
-                )
-                {
-                    X = 110,
-                    Y = 63,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(TazLang.Get("previous_page"));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_LIST_RIGHT,
-                    0x5628,
-                    0x562A,
-                    0x5629
-                )
-                {
-                    X = 510,
-                    Y = 63,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(TazLang.Get("next_page"));
-                _dataBoxGUI.Add(button);
-            }
-
-            _customHouseManager.Components = 0;
-            _customHouseManager.Fixtures = 0;
-
-            Item foundationItem = World.Items.Get(LocalSerial);
-
-            if (foundationItem != null)
-            {
-                if (World.HouseManager.TryGetHouse(LocalSerial, out House house))
-                {
-                    foreach (Multi item in house.Components)
-                    {
-                        if (
-                            item.IsCustom
-                            && (item.State & CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_GENERIC_INTERNAL)
-                                == 0
-                        )
-                        {
-                            CUSTOM_HOUSE_GUMP_STATE state = 0;
-
-                            (int res1, int res2) = _customHouseManager.ExistsInList(
-                                ref state,
-                                item.Graphic
-                            );
-
-                            if (res1 != -1 && res2 != -1)
-                            {
-                                if (
-                                    state == CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR
-                                    || state == CUSTOM_HOUSE_GUMP_STATE.CHGS_FIXTURE
-                                )
-                                {
-                                    _customHouseManager.Fixtures++;
-                                }
-                                else
-                                {
-                                    _customHouseManager.Components++;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            _textComponents.Hue = (ushort)(
-                _customHouseManager.Components >= _customHouseManager.MaxComponets ? 0x0026 : 0x0481
-            );
-
-            _textComponents.Text = _customHouseManager.Components.ToString();
-            _textComponents.X = 82 - _textComponents.Width;
-
-            _textFixtures.Hue = (ushort)(
-                _customHouseManager.Fixtures >= _customHouseManager.MaxFixtures ? 0x0026 : 0x0481
-            );
-
-            _textFixtures.Text = _customHouseManager.Fixtures.ToString();
-
-            string tooltip = Client.Game.UO.FileManager.Clilocs.Translate(
-                1061039,
-                $"{_customHouseManager.MaxComponets}\t{_customHouseManager.MaxFixtures}",
-                true
-            );
-
-            _textComponents.SetTooltip(tooltip);
-            _textFixtures.SetTooltip(tooltip);
-
-            _textCost.Text = (
-                (_customHouseManager.Components + _customHouseManager.Fixtures) * 500
-            ).ToString();
+        if (!_isFolded)
+        {
+            AddHeader();
+            Place(new PaintedPanel(new Rectangle(FLOORS_X, PANEL_TOP, FLOORS_WIDTH, PANEL_HEIGHT)), _rightAndTaller);
+            ShowFloors();
+            ShowStyle();
         }
 
-        public void UpdateMaxPage()
+        AddBar(box.Height - BAR_HEIGHT + 6);
+
+        if (!_isFolded)
+            Add(new GumpResizer(_size, Smallest, new Point(Math.Max(_size.X, ScaleHelper.LogicalWindowWidth), Math.Max(_size.Y, ScaleHelper.LogicalWindowHeight)), Resize));
+
+        UpdateTotals();
+    }
+
+    private void AddHeader()
+    {
+        const int TAB_X = 160, TAB_Y = 8, TAB_WIDTH = 94, TAB_HEIGHT = 26, TAB_STEP = 98;
+
+        Add(new PaintedText(14, 9, Text("title"), PaintedText.TITLE, isBig: true));
+
+        for (int i = 0; i < _tabs.Length; i++)
         {
-            _customHouseManager.MaxPage = 1;
-
-            switch (_customHouseManager.State)
-            {
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL:
-                    if (_customHouseManager.Category == -1)
-                    {
-                        _customHouseManager.MaxPage = (int)
-                            Math.Ceiling(World.CustomHouseManager.Walls.Count / 16.0f);
-                    }
-                    else
-                    {
-                        foreach (CustomHouseWallCategory c in World.CustomHouseManager.Walls)
-                        {
-                            if (c.Index == _customHouseManager.Category)
-                            {
-                                _customHouseManager.MaxPage = c.Items.Count;
-
-                                break;
-                            }
-                        }
-                    }
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR:
-                    _customHouseManager.MaxPage = World.CustomHouseManager.Doors.Count;
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR:
-                    _customHouseManager.MaxPage = World.CustomHouseManager.Floors.Count;
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR:
-                    _customHouseManager.MaxPage = World.CustomHouseManager.Stairs.Count;
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF:
-                    if (_customHouseManager.Category == -1)
-                    {
-                        _customHouseManager.MaxPage = (int)
-                            Math.Ceiling(World.CustomHouseManager.Roofs.Count / 16.0f);
-                    }
-                    else
-                    {
-                        foreach (CustomHouseRoofCategory c in World.CustomHouseManager.Roofs)
-                        {
-                            if (c.Index == _customHouseManager.Category)
-                            {
-                                _customHouseManager.MaxPage = c.Items.Count;
-
-                                break;
-                            }
-                        }
-                    }
-
-                    break;
-
-                case CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC:
-                    if (_customHouseManager.Category == -1)
-                    {
-                        _customHouseManager.MaxPage = (int)
-                            Math.Ceiling(World.CustomHouseManager.Miscs.Count / 16.0f);
-                    }
-                    else
-                    {
-                        foreach (CustomHouseMiscCategory c in World.CustomHouseManager.Miscs)
-                        {
-                            if (c.Index == _customHouseManager.Category)
-                            {
-                                _customHouseManager.MaxPage = c.Items.Count;
-
-                                break;
-                            }
-                        }
-                    }
-
-                    break;
-            }
+            (CUSTOM_HOUSE_GUMP_STATE state, string name) = _tabs[i];
+            var tab = new PlateButton(new Rectangle(TAB_X + i * TAB_STEP, TAB_Y, TAB_WIDTH, TAB_HEIGHT), () => OpenTab(state), () => _house.State == state, true);
+            tab.Add(new PaintedText(TAB_WIDTH / 2, 4, Text($"tab_{name}"), align: TEXT_ALIGN_TYPE.TS_CENTER));
+            Place(tab, _middle);
         }
 
-        private void AddWall()
+        Place(Icon(WIDTH - 40, TAB_Y, 30, 24, CROSS, Dispose, "close"), _right);
+    }
+
+    private void AddBar(int y)
+    {
+        const int TOOL_WIDTH = 132, TEXT_Y = 9;
+
+        Place(new PaintedPanel(new Rectangle(MARGIN, y, WIDTH - MARGIN * 2, BAR_HEIGHT - 14)), _bottomAndWider);
+        Place(Labelled(new Rectangle(14, y + 3, TOOL_WIDTH, 30), "erase", ToggleErasing, () => _house.HasCursor && _house.Erasing, "erase_tip"), _bottom);
+        Place(Labelled(new Rectangle(150, y + 3, TOOL_WIDTH, 30), "copy", ToggleCopying, () => _house.HasCursor && _house.SeekTile, "copy_tip"), _bottom);
+
+        Place(new PaintedText(296, y + TEXT_Y, Text("pieces"), PaintedText.HELP), _bottomMiddle);
+        Place(_pieceCount = new PaintedText(344, y + TEXT_Y, string.Empty), _bottomMiddle);
+
+        AddHint(new Rectangle(448, y + 4, 128, 28), "doors_tip");
+        Place(new PaintedText(450, y + TEXT_Y, Text("doors"), PaintedText.HELP), _bottomMiddle);
+        Place(_doorCount = new PaintedText(494, y + TEXT_Y, string.Empty), _bottomMiddle);
+
+        AddHint(new Rectangle(580, y + 4, 168, 28), "worth_tip");
+        Place(new PaintedText(582, y + TEXT_Y, Text("worth"), PaintedText.HELP), _bottomMiddle);
+        Place(_worth = new PaintedText(628, y + TEXT_Y, string.Empty), _bottomMiddle);
+
+        Place(Labelled(new Rectangle(754, y + 3, 98, 30), "build", () => AsyncNetClient.Socket.Send_CustomHouseCommit(World), null, "build_tip", PaintedText.CHOSEN), _bottomRight);
+        Place(Icon(856, y + 8, 22, 20, _isFolded ? UNFOLD : FOLD, ToggleFolded, _isFolded ? "unfold" : "fold"), _bottomRight);
+    }
+
+    /// <summary>A button that is only a picture</summary>
+    private static PlateButton Icon(int x, int y, int width, int height, ushort graphic, Action clicked, string tip)
+    {
+        var button = new PlateButton(new Rectangle(x, y, width, height), clicked);
+        button.Add(new GumpPic(0, 0, graphic, 0) { AcceptMouseInput = false });
+        button.SetTooltip(Text(tip));
+
+        return button;
+    }
+
+    /// <summary>A button with an arrow and its name</summary>
+    private static PlateButton Labelled(Rectangle box, string name, Action clicked, Func<bool>? isChosen = null, string? tip = null, int colour = PaintedText.NAME)
+    {
+        var button = new PlateButton(box, clicked, isChosen);
+        button.Add(new GumpPic(3, 4, ARROW, 0) { AcceptMouseInput = false });
+        button.Add(new PaintedText(38, 6, Text(name), colour));
+
+        if (tip != null)
+            button.SetTooltip(Text(tip));
+
+        return button;
+    }
+
+    private void AddHint(Rectangle box, string tip)
+    {
+        var area = new HitBox(box.X, box.Y, box.Width, box.Height, Text(tip), 0f) { CanMove = true };
+        Place(area, _bottomMiddle);
+    }
+
+    private void UpdateTotals()
+    {
+        if (_pieceCount == null || _doorCount == null || _worth == null)
+            return;
+
+        _house.CountPieces();
+
+        _pieceCount.Text = Text("count", _house.Components, _house.MaxComponets);
+        _pieceCount.Colour = _house.Components >= _house.MaxComponets ? PaintedText.WARNING : PaintedText.NAME;
+        _doorCount.Text = Text("count", _house.Fixtures, _house.MaxFixtures);
+        _doorCount.Colour = _house.Fixtures >= _house.MaxFixtures ? PaintedText.WARNING : PaintedText.NAME;
+        _worth.Text = Text("gold", (_house.Components + _house.Fixtures) * HouseCustomizationManager.PIECE_PRICE);
+    }
+
+    private void ToggleFolded()
+    {
+        _isFolded = !_isFolded;
+        Y += _isFolded ? FoldedBy : -FoldedBy;
+        Y = Math.Max(0, Y);
+        Build();
+    }
+
+    private void OpenTab(CUSTOM_HOUSE_GUMP_STATE state)
+    {
+        _question = null;
+        _isSaved = false;
+        _house.State = state;
+        _house.Style = 0;
+        World.TargetManager.CancelTarget();
+        ShowStyle();
+    }
+
+    private void Replace(List<Control> part, params (Control Control, GumpStretch Stretch)[] controls)
+    {
+        foreach (Control control in part)
         {
-            int x = 0,
-                y = 0;
-
-            if (_customHouseManager.Category == -1)
-            {
-                int startCategory = Page * 16;
-                int endCategory = startCategory + 16;
-
-                if (endCategory > World.CustomHouseManager.Walls.Count)
-                {
-                    endCategory = World.CustomHouseManager.Walls.Count;
-                }
-
-                _dataBox.Add(new ScissorControl(true, 121, 36, 384, 60));
-
-                for (int i = startCategory; i < endCategory; i++)
-                {
-                    List<CustomHouseWall> vec = World.CustomHouseManager.Walls[i].Items;
-
-                    if (vec.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt((uint)vec[0].East1);
-
-                    int offsetX = x + 121 + (48 - artInfo.UV.Width) / 2;
-                    int offsetY = y + 36;
-
-                    var pic = new StaticPic((ushort)vec[0].East1, 0)
-                    {
-                        X = offsetX,
-                        Y = offsetY,
-                        CanMove = false,
-                        LocalSerial = (uint)(ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i),
-                        Height = artInfo.UV.Height < 60 ? artInfo.UV.Height : 60
-                    };
-
-                    pic.MouseUp += (sender, e) =>
-                    {
-                        OnButtonClick((int)pic.LocalSerial);
-                    };
-                    _dataBox.Add(pic);
-
-                    x += 48;
-
-                    if (x >= 384)
-                    {
-                        x = 0;
-                        y += 60;
-
-                        _dataBox.Add(new ScissorControl(false));
-
-                        _dataBox.Add(new ScissorControl(true, 121, 96, 384, 60));
-                    }
-                }
-
-                // disable scissor
-                _dataBox.Add(new ScissorControl(false));
-            }
-            else if (
-                _customHouseManager.Category >= 0
-                && _customHouseManager.Category < World.CustomHouseManager.Walls.Count
-            )
-            {
-                List<CustomHouseWall> vec = World.CustomHouseManager.Walls[
-                    _customHouseManager.Category
-                ].Items;
-
-                if (Page >= 0 && Page < vec.Count)
-                {
-                    CustomHouseWall item = vec[Page];
-
-                    // add scissor
-                    _dataBox.Add(new ScissorControl(true, 121, 36, 384, 120));
-
-                    for (int i = 0; i < 8; i++)
-                    {
-                        ushort graphic = _customHouseManager.ShowWindow
-                            ? item.WindowGraphics[i]
-                            : item.Graphics[i];
-
-                        if (graphic != 0)
-                        {
-                            ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-
-                            int offsetX = x + 130 + (48 - artInfo.UV.Width) / 2;
-                            int offsetY = y + 36 + (120 - artInfo.UV.Height) / 2;
-
-                            var pic = new StaticPic(graphic, 0)
-                            {
-                                X = offsetX,
-                                Y = offsetY,
-                                CanMove = false,
-                                LocalSerial = (uint)(ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i),
-                                // Height = 120
-                            };
-
-                            pic.MouseUp += (sender, e) =>
-                            {
-                                OnButtonClick((int)pic.LocalSerial);
-                            };
-                            _dataBox.Add(pic);
-                        }
-
-                        x += 48;
-                    }
-
-                    // remove scissor
-                    _dataBox.Add(new ScissorControl(false));
-                }
-
-                _dataBoxGUI.Add(new GumpPic(152, 0, 0x55F3, 0));
-
-                var button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_CATEGORY,
-                    0x5622,
-                    0x5624,
-                    0x5623
-                )
-                {
-                    X = 167,
-                    Y = 5,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(TazLang.Get("to_custom_house_manager_category"));
-                _dataBoxGUI.Add(button);
-
-                _dataBoxGUI.Add(new GumpPic(218, 4, 0x55F4, 0));
-
-                if (_customHouseManager.ShowWindow)
-                {
-                    button = new Button(
-                        (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_WALL_SHOW_WINDOW,
-                        0x562E,
-                        0x5630,
-                        0x562F
-                    )
-                    {
-                        X = 228,
-                        Y = 9,
-                        ButtonAction = ButtonAction.Activate
-                    };
-
-                    button.SetTooltip(TazLang.Get("window_toggle"));
-                    _dataBoxGUI.Add(button);
-                }
-                else
-                {
-                    button = new Button(
-                        (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_WALL_SHOW_WINDOW,
-                        0x562B,
-                        0x562D,
-                        0x562C
-                    )
-                    {
-                        X = 228,
-                        Y = 9,
-                        ButtonAction = ButtonAction.Activate
-                    };
-
-                    button.SetTooltip(TazLang.Get("window_toggle"));
-                    _dataBoxGUI.Add(button);
-                }
-            }
+            _places.Remove(control);
+            control.Dispose();
         }
 
-        private void AddDoor()
+        part.Clear();
+
+        foreach ((Control control, GumpStretch stretch) in controls)
         {
-            if (Page >= 0 && Page < World.CustomHouseManager.Doors.Count)
-            {
-                CustomHouseDoor item = World.CustomHouseManager.Doors[Page];
+            part.Add(control);
+            Place(control, stretch);
+        }
+    }
 
-                int x = 0,
-                    y = 0;
+    private HouseStyle? ChosenStyle(List<HouseStyle> styles) => _house.Style >= 0 && _house.Style < styles.Count ? styles[_house.Style] : null;
 
-                // add scissor
-                _dataBox.Add(new ScissorControl(true, 138, 36, 384, 120));
+    private HousePieceLayout LayoutOf(HouseStyle style) => HousePieceLayout.For(style.Rows.Count, PIECES_INNER_WIDTH - ScrollArea.SCROLLBAR_WIDTH + Gained.X);
 
-                for (int i = 0; i < 8; i++)
-                {
-                    ushort graphic = item.Graphics[i];
+    /// <summary>Shows the current tab: the list with its chosen style, and that style's pieces</summary>
+    private void ShowStyle()
+    {
+        bool isSameTab = _shown.State == _house.State && _stylesPart.Count > 0;
+        _shown = (_house.State, _house.Style);
 
-                    if (graphic != 0)
-                    {
-                        ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
+        if (!_styles.TryGetValue(_house.State, out List<HouseStyle>? styles))
+        {
+            Replace(_stylesPart);
+            ShowDesign();
 
-                        int offsetX = x + 138 + (48 - artInfo.UV.Width) / 2;
-
-                        if (i > 3)
-                        {
-                            offsetX -= 20;
-                        }
-
-                        int offsetY = y + 36 + (120 - artInfo.UV.Height) / 2;
-
-                        var pic = new StaticPic(graphic, 0)
-                        {
-                            X = offsetX,
-                            Y = offsetY,
-                            CanMove = false,
-                            LocalSerial = (uint)(ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i),
-                            // Height = 120
-                        };
-
-                        pic.MouseUp += (sender, e) =>
-                        {
-                            OnButtonClick((int)pic.LocalSerial);
-                        };
-                        _dataBox.Add(pic);
-                    }
-
-                    x += 48;
-                }
-
-                int direction = 0;
-
-                switch (item.Category)
-                {
-                    case 16:
-                    case 17:
-                    case 18:
-                        direction = 1;
-
-                        break;
-
-                    case 15:
-                        direction = 2;
-
-                        break;
-
-                    case 19:
-                    case 20:
-                    case 21:
-                    case 22:
-                    case 23:
-                    case 26:
-                    case 27:
-                    case 28:
-                    case 29:
-                    case 31:
-                    case 32:
-                    case 34:
-                        direction = 3;
-
-                        break;
-
-                    case 30:
-                    case 33:
-                        direction = 4;
-
-                        break;
-                }
-
-                switch (direction)
-                {
-                    case 0:
-                        _dataBox.Add(new GumpPic(151, 39, 0x5780, 0));
-                        _dataBox.Add(new GumpPic(196, 39, 0x5781, 0));
-                        _dataBox.Add(new GumpPic(219, 133, 0x5782, 0));
-                        _dataBox.Add(new GumpPic(266, 136, 0x5783, 0));
-                        _dataBox.Add(new GumpPic(357, 136, 0x5784, 0));
-                        _dataBox.Add(new GumpPic(404, 133, 0x5785, 0));
-                        _dataBox.Add(new GumpPic(431, 39, 0x5786, 0));
-                        _dataBox.Add(new GumpPic(474, 39, 0x5787, 0));
-
-                        break;
-
-                    case 1:
-                        _dataBox.Add(new GumpPic(245, 39, 0x5785, 0));
-                        _dataBox.Add(new GumpPic(290, 39, 0x5787, 0));
-                        _dataBox.Add(new GumpPic(337, 39, 0x5780, 0));
-                        _dataBox.Add(new GumpPic(380, 39, 0x5782, 0));
-
-                        break;
-
-                    case 2:
-                        _dataBox.Add(new GumpPic(219, 133, 0x5782, 0));
-                        _dataBox.Add(new GumpPic(404, 133, 0x5785, 0));
-
-                        break;
-
-                    case 3:
-                        _dataBox.Add(new GumpPic(245, 39, 0x5780, 0));
-                        _dataBox.Add(new GumpPic(290, 39, 0x5781, 0));
-                        _dataBox.Add(new GumpPic(337, 39, 0x5786, 0));
-                        _dataBox.Add(new GumpPic(380, 39, 0x5787, 0));
-
-                        break;
-
-                    case 4:
-                        _dataBox.Add(new GumpPic(151, 39, 0x5780, 0));
-                        _dataBox.Add(new GumpPic(196, 39, 0x5781, 0));
-                        _dataBox.Add(new GumpPic(245, 39, 0x5780, 0));
-                        _dataBox.Add(new GumpPic(290, 39, 0x5781, 0));
-                        _dataBox.Add(new GumpPic(337, 39, 0x5786, 0));
-                        _dataBox.Add(new GumpPic(380, 39, 0x5787, 0));
-                        _dataBox.Add(new GumpPic(431, 39, 0x5786, 0));
-                        _dataBox.Add(new GumpPic(474, 39, 0x5787, 0));
-
-                        break;
-                }
-
-                // remove scissor
-                _dataBox.Add(new ScissorControl(false));
-            }
+            return;
         }
 
-        private void AddFloor()
+        if (!isSameTab)
+            Replace(_stylesPart, (new PaintedPanel(new Rectangle(MARGIN, PANEL_TOP, STYLES_WIDTH, PANEL_HEIGHT)), _taller), (StyleList(styles), _taller));
+
+        if (_stylesPart[^1] is SmoothScrollArea list)
+            list.BringIntoView(_house.Style * STYLE_ROW, (_house.Style + 1) * STYLE_ROW);
+
+        ShowPieces(ChosenStyle(styles));
+    }
+
+    private SmoothScrollArea StyleList(List<HouseStyle> styles)
+    {
+        var list = new SmoothScrollArea(MARGIN + 4, PANEL_TOP + 5, STYLES_WIDTH - 8, PANEL_HEIGHT - 10);
+
+        for (int i = 0; i < styles.Count; i++)
         {
-            if (Page >= 0 && Page < World.CustomHouseManager.Floors.Count)
-            {
-                CustomHouseFloor item = World.CustomHouseManager.Floors[Page];
-
-                int x = 0,
-                    y = 0;
-
-                // add scissor
-                _dataBox.Add(new ScissorControl(true, 123, 36, 384, 120));
-
-                int index = 0;
-
-                for (int j = 0; j < 2; j++)
-                {
-                    for (int i = 0; i < 8; i++)
-                    {
-                        ushort graphic = item.Graphics[index];
-
-                        if (graphic != 0)
-                        {
-                            ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-
-                            int offsetX = x + 123 + (48 - artInfo.UV.Width) / 2;
-                            int offsetY = y + 36 + (60 - artInfo.UV.Height) / 2;
-
-                            var pic = new StaticPic(graphic, 0)
-                            {
-                                X = offsetX,
-                                Y = offsetY,
-                                CanMove = false,
-                                LocalSerial = (uint)(
-                                    ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + index
-                                )
-                                //Height = 120
-                            };
-
-                            pic.MouseUp += (sender, e) =>
-                            {
-                                OnButtonClick((int)pic.LocalSerial);
-                            };
-                            _dataBox.Add(pic);
-                        }
-
-                        x += 48;
-                        index++;
-                    }
-
-                    x = 0;
-                    y += 60;
-                }
-
-                // remove scissor
-                _dataBox.Add(new ScissorControl(false));
-            }
+            int style = i;
+            var row = new PlateButton(new Rectangle(0, i * STYLE_ROW, STYLES_WIDTH - 26, STYLE_ROW - 1), () => ChooseStyle(style), () => _house.Style == style);
+            row.Add(new PaintedText(6, 3, styles[i].Name));
+            list.Add(row);
         }
 
-        private void AddStair()
-        {
-            if (Page >= 0 && Page < World.CustomHouseManager.Stairs.Count)
-            {
-                CustomHouseStair item = World.CustomHouseManager.Stairs[Page];
+        return list;
+    }
 
-                for (int j = 0; j < 2; j++)
-                {
-                    int x = j != 0 ? 96 : 192;
-                    int y = j != 0 ? 60 : 0;
+    private void ChooseStyle(int style)
+    {
+        if (_house.Style == style)
+            return;
 
-                    // add scissor
-                    _dataBox.Add(new ScissorControl(true, 121, 36 + y, 384, 60));
+        _house.Style = style;
 
-                    var text = new Label(
-                        Client.Game.UO.FileManager.Clilocs.GetString(1062113 + j),
-                        true,
-                        0xFFFF,
-                        90,
-                        0
-                    )
-                    {
-                        X = 137,
-                        Y = j != 0 ? 111 : 51
-                    };
-
-                    _dataBox.Add(text);
-
-                    int start = j != 0 ? 0 : 5;
-                    int end = j != 0 ? 6 : 9;
-                    int combinedStair = j != 0 ? 0 : 10;
-
-                    for (int i = start; i < end; i++)
-                    {
-                        ushort graphic = item.Graphics[i];
-
-                        if (graphic != 0)
-                        {
-                            ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-
-                            int offsetX = x + 123 + (48 - artInfo.UV.Width) / 2;
-                            int offsetY = y + 36 + (60 - artInfo.UV.Height) / 2;
-
-                            var pic = new StaticPic(graphic, 0)
-                            {
-                                X = offsetX,
-                                Y = offsetY,
-                                CanMove = false,
-                                LocalSerial = (uint)(
-                                    ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i + combinedStair
-                                ),
-                                Height = 60
-                            };
-
-                            pic.MouseUp += (sender, e) =>
-                            {
-                                OnButtonClick((int)pic.LocalSerial);
-                            };
-                            _dataBox.Add(pic);
-                        }
-
-                        x += 48;
-                    }
-
-                    // remove scissor
-                    _dataBox.Add(new ScissorControl(false));
-                }
-
-                _dataBox.Add(new ColorBox(384, 2, 0) { X = 123, Y = 96 });
-            }
-        }
-
-        private void AddRoof()
-        {
-            int x = 0,
-                y = 0;
-
-            if (_customHouseManager.Category == -1)
-            {
-                int startCategory = Page * 16;
-                int endCategory = startCategory + 16;
-
-                if (endCategory > World.CustomHouseManager.Roofs.Count)
-                {
-                    endCategory = World.CustomHouseManager.Roofs.Count;
-                }
-
-                // push scissor
-                _dataBox.Add(new ScissorControl(true, 121, 36, 384, 60));
-
-                for (int i = startCategory; i < endCategory; i++)
-                {
-                    List<CustomHouseRoof> vec = World.CustomHouseManager.Roofs[i].Items;
-
-                    if (vec.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt((uint)vec[0].NSCrosspiece);
-
-                    int offsetX = x + 121 + (48 - artInfo.UV.Width) / 2;
-                    int offsetY = y + 36;
-
-                    var pic = new StaticPic((ushort)vec[0].NSCrosspiece, 0)
-                    {
-                        X = offsetX,
-                        Y = offsetY,
-                        CanMove = false,
-                        LocalSerial = (uint)(ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i),
-                        Height = 60
-                    };
-
-                    pic.MouseUp += (sender, e) =>
-                    {
-                        OnButtonClick((int)pic.LocalSerial);
-                    };
-                    _dataBox.Add(pic);
-
-                    x += 48;
-
-                    if (x >= 384)
-                    {
-                        x = 0;
-                        y += 60;
-
-                        // pop scissor,
-                        // push scissor
-
-                        _dataBox.Add(new ScissorControl(false));
-
-                        _dataBox.Add(new ScissorControl(true, 121, 96, 384, 60));
-                    }
-                }
-
-                // pop scissor
-                _dataBox.Add(new ScissorControl(false));
-            }
-            else if (
-                _customHouseManager.Category >= 0
-                && _customHouseManager.Category < World.CustomHouseManager.Roofs.Count
-            )
-            {
-                List<CustomHouseRoof> vec = World.CustomHouseManager.Roofs[
-                    _customHouseManager.Category
-                ].Items;
-
-                if (Page >= 0 && Page < vec.Count)
-                {
-                    CustomHouseRoof item = vec[Page];
-
-                    // push scissor
-                    _dataBox.Add(new ScissorControl(true, 130, 44, 384, 120));
-
-                    int index = 0;
-
-                    for (int j = 0; j < 2; j++)
-                    {
-                        for (int i = 0; i < 8; i++)
-                        {
-                            ushort graphic = item.Graphics[index];
-
-                            if (graphic != 0)
-                            {
-                                ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-
-                                int offsetX = x + 130 + (48 - artInfo.UV.Width) / 2;
-                                int offsetY = y + 44 + (60 - artInfo.UV.Height) / 2;
-
-                                var pic = new StaticPic(graphic, 0)
-                                {
-                                    X = offsetX,
-                                    Y = offsetY,
-                                    CanMove = false,
-                                    LocalSerial = (uint)(
-                                        ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + index
-                                    ),
-                                    //Height = 120
-                                };
-
-                                pic.MouseUp += (sender, e) =>
-                                {
-                                    OnButtonClick((int)pic.LocalSerial);
-                                };
-                                _dataBox.Add(pic);
-                            }
-
-                            x += 48;
-                            index++;
-                        }
-
-                        x = 0;
-                        y += 60;
-                    }
-
-                    // pop scissor
-                    _dataBox.Add(new ScissorControl(false));
-                }
-
-                _dataBoxGUI.Add(new GumpPic(152, 0, 0x55F3, 0));
-
-                var button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_CATEGORY,
-                    0x5622,
-                    0x5624,
-                    0x5623
-                )
-                {
-                    X = 167,
-                    Y = 5,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(TazLang.Get("to_custom_house_manager_category"));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_ROOF_Z_DOWN,
-                    0x578B,
-                    0x578D,
-                    0x578C
-                )
-                {
-                    X = 305,
-                    Y = 0,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(TazLang.Get("lower_roof_placement_level"));
-                _dataBoxGUI.Add(button);
-
-                button = new Button(
-                    (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_ROOF_Z_UP,
-                    0x578E,
-                    0x5790,
-                    0x578F
-                )
-                {
-                    X = 349,
-                    Y = 0,
-                    ButtonAction = ButtonAction.Activate
-                };
-
-                button.SetTooltip(TazLang.Get("raise_roof_placement_level"));
-                _dataBoxGUI.Add(button);
-
-                _dataBoxGUI.Add(new GumpPic(583, 4, 0x55F4, 0));
-
-                var text = new Label(_customHouseManager.RoofZ.ToString(), false, 0x04E9, font: 3)
-                {
-                    X = 405,
-                    Y = 15
-                };
-
-                _dataBoxGUI.Add(text);
-            }
-        }
-
-        private void AddMisc()
-        {
-            int x = 0,
-                y = 0;
-
-            if (_customHouseManager.Category == -1)
-            {
-                int startCategory = Page * 16;
-                int endCategory = startCategory + 16;
-
-                if (endCategory > World.CustomHouseManager.Miscs.Count)
-                {
-                    endCategory = World.CustomHouseManager.Miscs.Count;
-                }
-
-                // push scissor
-                _dataBox.Add(new ScissorControl(true, 121, 36, 384, 60));
-
-                for (int i = startCategory; i < endCategory; i++)
-                {
-                    List<CustomHouseMisc> vec = World.CustomHouseManager.Miscs[i].Items;
-
-                    if (vec.Count == 0)
-                    {
-                        continue;
-                    }
-
-                    ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt((uint)vec[0].Piece5);
-
-                    int offsetX = x + 121 + (48 - artInfo.UV.Width) / 2;
-                    int offsetY = y + 36;
-
-                    var pic = new StaticPic((ushort)vec[0].Piece5, 0)
-                    {
-                        X = offsetX,
-                        Y = offsetY,
-                        CanMove = false,
-                        LocalSerial = (uint)(ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i),
-                        Width = artInfo.UV.Width < 48 ? artInfo.UV.Width : 48,
-                        Height = artInfo.UV.Height < 60 ? artInfo.UV.Height : 60
-                    };
-
-                    pic.MouseUp += (sender, e) =>
-                    {
-                        OnButtonClick((int)pic.LocalSerial);
-                    };
-                    _dataBox.Add(pic);
-
-                    x += 48;
-
-                    if (x >= 384)
-                    {
-                        x = 0;
-                        y += 60;
-
-                        // pop scissor
-                        // push scissor
-                        _dataBox.Add(new ScissorControl(false));
-
-                        _dataBox.Add(new ScissorControl(true, 121, 96, 384, 60));
-                    }
-                }
-
-                // pop scissor
-                _dataBox.Add(new ScissorControl(false));
-            }
-            else if (
-                _customHouseManager.Category >= 0
-                && _customHouseManager.Category < World.CustomHouseManager.Miscs.Count
-            )
-            {
-                List<CustomHouseMisc> vec = World.CustomHouseManager.Miscs[
-                    _customHouseManager.Category
-                ].Items;
-
-                if (Page >= 0 && Page < vec.Count)
-                {
-                    CustomHouseMisc item = vec[Page];
-
-                    // push scissor
-                    _dataBox.Add(new ScissorControl(true, 130, 44, 384, 120));
-
-                    for (int i = 0; i < 8; i++)
-                    {
-                        ushort graphic = item.Graphics[i];
-
-                        if (graphic != 0)
-                        {
-                            ref readonly Renderer.SpriteInfo artInfo = ref Client.Game.UO.Arts.GetArt(graphic);
-
-                            int offsetX = x + 130 + (48 - artInfo.UV.Width) / 2;
-                            int offsetY = y + 44 + (120 - artInfo.UV.Height) / 2;
-
-                            var pic = new StaticPic(graphic, 0)
-                            {
-                                X = offsetX,
-                                Y = offsetY,
-                                CanMove = false,
-                                LocalSerial = (uint)(ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST + i),
-                                //Height = 120
-                            };
-
-                            pic.MouseUp += (sender, e) =>
-                            {
-                                OnButtonClick((int)pic.LocalSerial);
-                            };
-                            _dataBox.Add(pic);
-                        }
-
-                        x += 48;
-                    }
-
-                    // pop scissor
-                    _dataBox.Add(new ScissorControl(false));
-                }
-
-                _dataBoxGUI.Add(new GumpPic(152, 0, 0x55F3, 0));
-
-                _dataBoxGUI.Add(
-                    new Button((int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_CATEGORY, 0x5622, 0x5624, 0x5623)
-                    {
-                        X = 167,
-                        Y = 5,
-                        ButtonAction = ButtonAction.Activate
-                    }
-                );
-            }
-        }
-
-        private void AddMenu()
-        {
-            var button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_BACKUP,
-                0x098D,
-                0x098D,
-                0x098D,
-                TazLang.Get("backup"),
-                0,
-                true,
-                0,
-                0x0036
-            )
-            {
-                X = 150,
-                Y = 50,
-                ButtonAction = ButtonAction.Activate,
-                FontCenter = true
-            };
-
-            button.SetTooltip(TazLang.Get("store_design_in_progress"));
-            _dataBox.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_RESTORE,
-                0x098D,
-                0x098D,
-                0x098D,
-                TazLang.Get("restore"),
-                0,
-                true,
-                0,
-                0x0036
-            )
-            {
-                X = 150,
-                Y = 90,
-                ButtonAction = ButtonAction.Activate,
-                FontCenter = true
-            };
-
-            button.SetTooltip(TazLang.Get("restore_your_design"));
-            _dataBox.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_SYNCH,
-                0x098D,
-                0x098D,
-                0x098D,
-                TazLang.Get("sync"),
-                0,
-                true,
-                0,
-                0x0036
-            )
-            {
-                X = 270,
-                Y = 50,
-                ButtonAction = ButtonAction.Activate,
-                FontCenter = true
-            };
-
-            button.SetTooltip(TazLang.Get("synchronize_design_state_with_server"));
-            _dataBox.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_CLEAR,
-                0x098D,
-                0x098D,
-                0x098D,
-                TazLang.Get("clear"),
-                0,
-                true,
-                0,
-                0x0036
-            )
-            {
-                X = 270,
-                Y = 90,
-                ButtonAction = ButtonAction.Activate,
-                FontCenter = true
-            };
-
-            button.SetTooltip(TazLang.Get("clear_all_changes"));
-            _dataBox.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_COMMIT,
-                0x098D,
-                0x098D,
-                0x098D,
-                TazLang.Get("commit"),
-                0,
-                true,
-                0,
-                0x0036
-            )
-            {
-                X = 390,
-                Y = 50,
-                ButtonAction = ButtonAction.Activate,
-                FontCenter = true
-            };
-
-            button.SetTooltip(TazLang.Get("save_existing_changes"));
-            _dataBox.Add(button);
-
-            button = new Button(
-                (int)ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_REVERT,
-                0x098D,
-                0x098D,
-                0x098D,
-                TazLang.Get("revert"),
-                0,
-                true,
-                0,
-                0x0036
-            )
-            {
-                X = 390,
-                Y = 90,
-                ButtonAction = ButtonAction.Activate,
-                FontCenter = true
-            };
-
-            button.SetTooltip(TazLang.Get("revert_your_design"));
-            _dataBox.Add(button);
-        }
-
-        public override void OnButtonClick(int buttonID)
-        {
-            var idd = (ID_GUMP_CUSTOM_HOUSE)buttonID;
-
-            if (idd >= ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST)
-            {
-                int index = idd - ID_GUMP_CUSTOM_HOUSE.ID_GCH_ITEM_IN_LIST;
-
-                if (
-                    _customHouseManager.Category == -1
-                    && (
-                        _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL
-                        || _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF
-                        || _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC
-                    )
-                )
-                {
-                    int newCategory = -1;
-
-                    if (
-                        _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL
-                        && index >= 0
-                        && index < World.CustomHouseManager.Walls.Count
-                    )
-                    {
-                        newCategory = World.CustomHouseManager.Walls[index].Index;
-                    }
-                    else if (
-                        _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF
-                        && index >= 0
-                        && index < World.CustomHouseManager.Roofs.Count
-                    )
-                    {
-                        newCategory = World.CustomHouseManager.Roofs[index].Index;
-                    }
-                    else if (
-                        _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC
-                        && index >= 0
-                        && index < World.CustomHouseManager.Miscs.Count
-                    )
-                    {
-                        newCategory = World.CustomHouseManager.Miscs[index].Index;
-                    }
-
-                    if (newCategory != -1)
-                    {
-                        _customHouseManager.Category = newCategory;
-                        Page = 0;
-                        _customHouseManager.SelectedGraphic = 0;
-                        _customHouseManager.Erasing = false;
-                        _customHouseManager.SeekTile = false;
-                        _customHouseManager.CombinedStair = false;
-                        UpdateMaxPage();
-                        Update();
-                    }
-                }
-                else if (index >= 0 && Page >= 0)
-                {
-                    bool combinedStairs = false;
-                    ushort graphic = 0;
-
-                    if (
-                        _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL
-                        || _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF
-                        || _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC
-                    )
-                    {
-                        if (_customHouseManager.Category >= 0)
-                        {
-                            if (
-                                _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL
-                                && _customHouseManager.Category
-                                    < World.CustomHouseManager.Walls.Count
-                                && index < CustomHouseWall.GRAPHICS_COUNT
-                            )
-                            {
-                                List<CustomHouseWall> list = World.CustomHouseManager.Walls[
-                                    _customHouseManager.Category
-                                ].Items;
-
-                                if (Page < list.Count)
-                                {
-                                    graphic = _customHouseManager.ShowWindow
-                                        ? list[Page].WindowGraphics[index]
-                                        : list[Page].Graphics[index];
-                                }
-                            }
-                            else if (
-                                _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF
-                                && _customHouseManager.Category
-                                    < World.CustomHouseManager.Roofs.Count
-                                && index < CustomHouseRoof.GRAPHICS_COUNT
-                            )
-                            {
-                                List<CustomHouseRoof> list = World.CustomHouseManager.Roofs[
-                                    _customHouseManager.Category
-                                ].Items;
-
-                                if (Page < list.Count)
-                                {
-                                    graphic = list[Page].Graphics[index];
-                                }
-                            }
-                            else if (
-                                _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC
-                                && _customHouseManager.Category
-                                    < World.CustomHouseManager.Miscs.Count
-                                && index < CustomHouseMisc.GRAPHICS_COUNT
-                            )
-                            {
-                                List<CustomHouseMisc> list = World.CustomHouseManager.Miscs[
-                                    _customHouseManager.Category
-                                ].Items;
-
-                                if (Page < list.Count)
-                                {
-                                    graphic = list[Page].Graphics[index];
-                                }
-                            }
-                        }
-                    }
-                    else
-                    {
-                        if (
-                            _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR
-                            && Page < World.CustomHouseManager.Doors.Count
-                            && index < CustomHouseDoor.GRAPHICS_COUNT
-                        )
-                        {
-                            graphic = World.CustomHouseManager.Doors[Page].Graphics[index];
-                        }
-                        else if (
-                            _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR
-                            && Page < World.CustomHouseManager.Floors.Count
-                            && index < CustomHouseFloor.GRAPHICS_COUNT
-                        )
-                        {
-                            graphic = World.CustomHouseManager.Floors[Page].Graphics[index];
-                        }
-                        else if (
-                            _customHouseManager.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR
-                            && Page < World.CustomHouseManager.Stairs.Count
-                        )
-                        {
-                            if (index > 10)
-                            {
-                                combinedStairs = true;
-                                index -= 10;
-                            }
-
-                            if (index < CustomHouseStair.GRAPHICS_COUNT)
-                            {
-                                graphic = World.CustomHouseManager.Stairs[Page].Graphics[index];
-                            }
-                        }
-                    }
-
-                    if (graphic != 0)
-                    {
-                        _customHouseManager.SetTargetMulti();
-                        _customHouseManager.CombinedStair = combinedStairs;
-                        _customHouseManager.SelectedGraphic = graphic;
-                        Update();
-                    }
-                }
-
-                return;
-            }
-
-            switch (idd)
-            {
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_WALL:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_DOOR:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_FLOOR:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_STAIR:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_ROOF:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_MISC:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_ERASE:
-                    _customHouseManager.SetTargetMulti();
-                    _customHouseManager.Erasing = !_customHouseManager.Erasing;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_EYEDROPPER:
-                    _customHouseManager.SetTargetMulti();
-                    _customHouseManager.SeekTile = true;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_STATE_MENU:
-                    _customHouseManager.Category = -1;
-                    _customHouseManager.State = CUSTOM_HOUSE_GUMP_STATE.CHGS_MENU;
-                    Page = 0;
-                    _customHouseManager.MaxPage = 1;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_1:
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_2:
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_3:
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_4:
-                    int selectedFloor =
-                        (ID_GUMP_CUSTOM_HOUSE)buttonID
-                        - ID_GUMP_CUSTOM_HOUSE.ID_GCH_VISIBILITY_STORY_1;
-
-                    _customHouseManager.FloorVisionState[selectedFloor]++;
-
-                    if (
-                        _customHouseManager.FloorVisionState[selectedFloor]
-                        > (int)CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_HIDE_ALL
-                    )
-                    {
-                        _customHouseManager.FloorVisionState[selectedFloor] = (int)
-                            CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL;
-                    }
-
-                    _customHouseManager.GenerateFloorPlace();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_1:
-                    _customHouseManager.CurrentFloor = 1;
-                    AsyncNetClient.Socket.Send_CustomHouseGoToFloor(World, 1);
-
-                    for (int i = 0; i < _customHouseManager.FloorVisionState.Length; i++)
-                    {
-                        _customHouseManager.FloorVisionState[i] = (int)
-                            CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL;
-                    }
-
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_2:
-                    _customHouseManager.CurrentFloor = 2;
-                    AsyncNetClient.Socket.Send_CustomHouseGoToFloor(World, 2);
-
-                    for (int i = 0; i < _customHouseManager.FloorVisionState.Length; i++)
-                    {
-                        _customHouseManager.FloorVisionState[i] = (int)
-                            CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL;
-                    }
-
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_3:
-                    _customHouseManager.CurrentFloor = 3;
-                    AsyncNetClient.Socket.Send_CustomHouseGoToFloor(World, 3);
-
-                    for (int i = 0; i < _customHouseManager.FloorVisionState.Length; i++)
-                    {
-                        _customHouseManager.FloorVisionState[i] = (int)
-                            CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL;
-                    }
-
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_FLOOR_4:
-                    _customHouseManager.CurrentFloor = 4;
-                    AsyncNetClient.Socket.Send_CustomHouseGoToFloor(World, 4);
-
-                    for (int i = 0; i < _customHouseManager.FloorVisionState.Length; i++)
-                    {
-                        _customHouseManager.FloorVisionState[i] = (int)
-                            CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL;
-                    }
-
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_LIST_LEFT:
-                    Page--;
-
-                    if (Page < 0)
-                    {
-                        Page = _customHouseManager.MaxPage - 1;
-
-                        if (Page < 0)
-                        {
-                            Page = 0;
-                        }
-                    }
-
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_LIST_RIGHT:
-                    Page++;
-
-                    if (Page >= _customHouseManager.MaxPage)
-                    {
-                        Page = 0;
-                    }
-
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_BACKUP:
-                    AsyncNetClient.Socket.Send_CustomHouseBackup(World);
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_RESTORE:
-                    AsyncNetClient.Socket.Send_CustomHouseRestore(World);
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_SYNCH:
-                    AsyncNetClient.Socket.Send_CustomHouseSync(World);
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_CLEAR:
-                    AsyncNetClient.Socket.Send_CustomHouseClear(World);
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_COMMIT:
-                    AsyncNetClient.Socket.Send_CustomHouseCommit(World);
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_MENU_REVERT:
-                    AsyncNetClient.Socket.Send_CustomHouseRevert(World);
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_GO_CATEGORY:
-                    _customHouseManager.Category = -1;
-                    Page = 0;
-                    _customHouseManager.SelectedGraphic = 0;
-                    _customHouseManager.CombinedStair = false;
-                    UpdateMaxPage();
-                    World.TargetManager.CancelTarget();
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_WALL_SHOW_WINDOW:
-                    _customHouseManager.ShowWindow = !_customHouseManager.ShowWindow;
-                    Update();
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_ROOF_Z_UP:
-                    if (_customHouseManager.RoofZ < 6)
-                    {
-                        _customHouseManager.RoofZ++;
-                        Update();
-                    }
-
-                    break;
-
-                case ID_GUMP_CUSTOM_HOUSE.ID_GCH_ROOF_Z_DOWN:
-                    if (_customHouseManager.RoofZ > 1)
-                    {
-                        _customHouseManager.RoofZ--;
-                        Update();
-                    }
-
-                    break;
-            }
-        }
-
-        public override void Dispose()
-        {
-            SetOtherHousesState(true);
-            World.CustomHouseManager = null;
-            AsyncNetClient.Socket.Send_CustomHouseBuildingExit(World);
+        if (!_house.Erasing)
             World.TargetManager.CancelTarget();
 
-            base.Dispose();
-        }
+        Refresh();
+    }
 
-        private enum ID_GUMP_CUSTOM_HOUSE
+    private void ShowPieces(HouseStyle? style)
+    {
+        bool isRoof = _house.State == CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF;
+        int height = PANEL_HEIGHT - (isRoof ? ROOF_BAR : 0);
+        int pieceHeight = _house.State switch
         {
-            ID_GCH_STATE_WALL = 1,
-            ID_GCH_STATE_DOOR,
-            ID_GCH_STATE_FLOOR,
-            ID_GCH_STATE_STAIR,
-            ID_GCH_STATE_ROOF,
-            ID_GCH_STATE_MISC,
-            ID_GCH_STATE_ERASE,
-            ID_GCH_STATE_EYEDROPPER,
-            ID_GCH_STATE_MENU,
+            CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR => 104,
+            CUSTOM_HOUSE_GUMP_STATE.CHGS_FLOOR or CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF or CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR => 70,
+            _ => 84
+        };
 
-            ID_GCH_VISIBILITY_STORY_1,
-            ID_GCH_VISIBILITY_STORY_2,
-            ID_GCH_VISIBILITY_STORY_3,
-            ID_GCH_VISIBILITY_STORY_4,
+        var list = new SmoothScrollArea(PIECES_X + INSIDE, PANEL_TOP + 5, PIECES_INNER_WIDTH, height - 10);
 
-            ID_GCH_GO_FLOOR_1,
-            ID_GCH_GO_FLOOR_2,
-            ID_GCH_GO_FLOOR_3,
-            ID_GCH_GO_FLOOR_4,
+        if (style != null)
+        {
+            _layout = LayoutOf(style);
+            List<(Point Label, Rectangle[] Pieces)> places = _layout.Place(style.Rows, pieceHeight);
 
-            ID_GCH_LIST_LEFT,
-            ID_GCH_LIST_RIGHT,
+            for (int i = 0; i < places.Count; i++)
+            {
+                HousePieceRow row = style.Rows[i];
+                (Point label, Rectangle[] boxes) = places[i];
 
-            ID_GCH_MENU_BACKUP,
-            ID_GCH_MENU_RESTORE,
-            ID_GCH_MENU_SYNCH,
-            ID_GCH_MENU_CLEAR,
-            ID_GCH_MENU_COMMIT,
-            ID_GCH_MENU_REVERT,
+                if (row.Label.Length > 0)
+                    list.Add(new PaintedText(label.X, label.Y, row.Label, PaintedText.HELP));
 
-            ID_GCH_GO_CATEGORY,
-            ID_GCH_WALL_SHOW_WINDOW,
-            ID_GCH_ROOF_Z_UP,
-            ID_GCH_ROOF_Z_DOWN,
+                for (int j = 0; j < boxes.Length; j++)
+                {
+                    list.Add(PieceButton(row.Pieces[j], boxes[j]));
 
-            ID_GCH_AREA_OBJECTS_INFO,
-            ID_GCH_AREA_COST_INFO,
-            ID_GCH_AREA_ROOF_Z_INFO,
-
-            ID_GCH_ITEM_IN_LIST
+                    if (IsChosen(row.Pieces[j]))
+                        list.BringIntoView(boxes[j].Top, boxes[j].Bottom);
+                }
+            }
         }
+
+        var panel = new PaintedPanel(new Rectangle(PIECES_X, PANEL_TOP, PIECES_WIDTH, PANEL_HEIGHT));
+        Replace(_piecesPart, [(panel, _filling), (list, _filling), .. isRoof ? RoofBar(PANEL_TOP + height) : []]);
+    }
+
+    private PlateButton PieceButton(HousePiece piece, Rectangle box)
+    {
+        var button = new PlateButton(box, () => ChoosePiece(piece), () => IsChosen(piece));
+        button.Add(new ItemPicture(piece.Graphic, 0, new Rectangle(2, 2, box.Width - 4, box.Height - 4)));
+        button.SetTooltip(Text(piece.IsStaircase ? "staircase_price" : "gold", piece.Count * HouseCustomizationManager.PIECE_PRICE, piece.Count));
+
+        return button;
+    }
+
+    private bool IsChosen(HousePiece piece) => _house.HasCursor && _house.SelectedGraphic == piece.Graphic && _house.CombinedStair == piece.IsStaircase;
+
+    private void ChoosePiece(HousePiece piece)
+    {
+        _house.SetTargetMulti();
+        _house.CombinedStair = piece.IsStaircase;
+        _house.SelectedGraphic = piece.Graphic;
+    }
+
+    private (Control, GumpStretch)[] RoofBar(int y)
+    {
+        const int STEP = 34;
+
+        var controls = new List<(Control, GumpStretch)>
+        {
+            (new GumpPicTiled(PIECES_X + INSIDE, y, PIECES_WIDTH - INSIDE * 2, 2, 9157), _bottomAndWider),
+            (new PaintedText(PIECES_X + INSIDE, y + 12, Text("roof_height")), _bottom)
+        };
+
+        for (int i = LOWEST_ROOF; i <= HIGHEST_ROOF; i++)
+        {
+            int height = i;
+            var button = new PlateButton(new Rectangle(PIECES_X + 96 + (i - LOWEST_ROOF) * STEP, y + 9, 30, 24), () => _house.RoofZ = height, () => _house.RoofZ == height, true);
+            button.Add(new PaintedText(15, 3, height.ToString(), align: TEXT_ALIGN_TYPE.TS_CENTER));
+            controls.Add((button, _bottom));
+        }
+
+        return [.. controls];
+    }
+
+    private void ShowFloors()
+    {
+        const int HEADING = 8, FIRST = 34, VIEW_X = 88;
+
+        int left = FLOORS_X + 12, width = FLOORS_WIDTH - 24;
+
+        var controls = new List<Control>
+        {
+            new PaintedText(left, PANEL_TOP + HEADING, Text("floor"), PaintedText.TITLE),
+            new PaintedText(left + width, PANEL_TOP + HEADING, Text("see"), PaintedText.HELP, align: TEXT_ALIGN_TYPE.TS_RIGHT),
+            new GumpPicTiled(left, PANEL_TOP + 28, width, 2, 9157)
+        };
+
+        for (int i = 0; i < _house.FloorCount; i++)
+        {
+            int floor = i;
+            int y = PANEL_TOP + FIRST + (_house.FloorCount - 1 - i) * FLOOR_ROW;
+
+            var go = new PlateButton(new Rectangle(left - 4, y, VIEW_X, FLOOR_ROW - 2), () => GoToFloor(floor), () => _house.CurrentFloor == floor + 1);
+            go.Add(new PaintedText(6, 5, Text("floor_number", floor + 1)));
+            controls.Add(go);
+
+            int view = ViewOf(floor);
+            var see = new PlateButton(new Rectangle(left + VIEW_X - 2, y, width - VIEW_X + 6, FLOOR_ROW - 2), () => ChangeView(floor));
+            see.Add(new PaintedText(width - VIEW_X + 2, 5, Text(_views[view].Name), view == 0 ? PaintedText.NAME : PaintedText.CHOSEN, align: TEXT_ALIGN_TYPE.TS_RIGHT));
+            controls.Add(see);
+        }
+
+        controls.Add(new GumpPicTiled(left, PANEL_TOP + 146, width, 2, 9157));
+        controls.Add(new PaintedText(left, PANEL_TOP + 150, Text("floor_help"), PaintedText.HELP, width));
+        Replace(_floorsPart, [.. controls.Select(control => (control, _right))]);
+    }
+
+    private int ViewOf(int floor) => Math.Max(0, Array.FindIndex(_views, view => (int)view.State == _house.FloorVisionState[floor]));
+
+    private void ChangeView(int floor)
+    {
+        _house.FloorVisionState[floor] = (int)_views[(ViewOf(floor) + 1) % _views.Length].State;
+        _house.GenerateFloorPlace();
+        ShowFloors();
+    }
+
+    private void GoToFloor(int floor)
+    {
+        _house.CurrentFloor = floor + 1;
+        AsyncNetClient.Socket.Send_CustomHouseGoToFloor(World, (byte)(floor + 1));
+
+        for (int i = 0; i < _house.FloorVisionState.Length; i++)
+            _house.FloorVisionState[i] = (int)CUSTOM_HOUSE_FLOOR_VISION_STATE.CHGVS_NORMAL;
+
+        _house.GenerateFloorPlace();
+        ShowFloors();
+    }
+
+    private void ToggleErasing()
+    {
+        bool isErasing = _house.HasCursor && _house.Erasing;
+        World.TargetManager.CancelTarget();
+
+        if (isErasing)
+            return;
+
+        _house.SetTargetMulti();
+        _house.Erasing = true;
+    }
+
+    private void ToggleCopying()
+    {
+        bool isCopying = _house.HasCursor && _house.SeekTile;
+        World.TargetManager.CancelTarget();
+
+        if (isCopying)
+            return;
+
+        _house.SetTargetMulti();
+        _house.SeekTile = true;
+    }
+
+    /// <summary>The tab with what can be done to the design as a whole, or a question about it</summary>
+    private void ShowDesign()
+    {
+        const int COLUMN = 332, ROW = 68;
+
+        var controls = new List<(Control, GumpStretch)> { (new PaintedPanel(new Rectangle(MARGIN, PANEL_TOP, FLOORS_X - MARGIN - 6, PANEL_HEIGHT)), _filling) };
+
+        if (_question is { } question)
+        {
+            controls.Add((new PaintedText(24, PANEL_TOP + 50, question.Question, width: FLOORS_X - 44, align: TEXT_ALIGN_TYPE.TS_CENTER), _middle));
+            controls.Add((Labelled(new Rectangle(150, PANEL_TOP + 100, 180, 30), "yes", () => Answer(question.Yes), colour: PaintedText.WARNING), _middle));
+            controls.Add((Labelled(new Rectangle(360, PANEL_TOP + 100, 200, 30), "no", () => Answer(null)), _middle));
+            Replace(_piecesPart, [.. controls]);
+
+            return;
+        }
+
+        AddChoice(0, 0, "save", SaveCopy, _isSaved ? "saved" : "save_help");
+        AddChoice(1, 0, "load", () => Ask("load_ask", () => AsyncNetClient.Socket.Send_CustomHouseRestore(World)));
+        AddChoice(0, 1, "revert", () => Ask("revert_ask", () => AsyncNetClient.Socket.Send_CustomHouseRevert(World)));
+        AddChoice(1, 1, "clear", () => Ask("clear_ask", () => AsyncNetClient.Socket.Send_CustomHouseClear(World)), colour: PaintedText.WARNING);
+        AddChoice(0, 2, "redraw", () => AsyncNetClient.Socket.Send_CustomHouseSync(World));
+        Replace(_piecesPart, [.. controls]);
+
+        void AddChoice(int column, int row, string name, Action clicked, string? help = null, int colour = PaintedText.NAME)
+        {
+            int x = 20 + column * COLUMN, y = PANEL_TOP + 8 + row * ROW;
+            controls.Add((Labelled(new Rectangle(x, y, 230, 30), name, clicked, colour: colour), default));
+            controls.Add((new PaintedText(x + 38, y + 29, Text(help ?? $"{name}_help"), help == "saved" ? PaintedText.CHOSEN : PaintedText.HELP, COLUMN - 50), default));
+        }
+    }
+
+    private void SaveCopy()
+    {
+        AsyncNetClient.Socket.Send_CustomHouseBackup(World);
+        _isSaved = true;
+        ShowDesign();
+    }
+
+    private void Ask(string question, Action yes)
+    {
+        _isSaved = false;
+        _question = (Text(question), yes);
+        ShowDesign();
+    }
+
+    private void Answer(Action? action)
+    {
+        _question = null;
+        action?.Invoke();
+        ShowDesign();
     }
 }

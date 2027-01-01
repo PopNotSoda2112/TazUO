@@ -17,7 +17,10 @@ public sealed class FillPicture : Control
     private readonly ushort _graphic;
     private readonly ushort _hue;
 
-    private FillPicture(ushort graphic, ushort hue, Rectangle box)
+    /// <param name="graphic">The gump graphic</param>
+    /// <param name="hue">Its colour, or 0</param>
+    /// <param name="box">The box it covers</param>
+    public FillPicture(ushort graphic, ushort hue, Rectangle box)
     {
         _graphic = graphic;
         _hue = hue;

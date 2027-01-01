@@ -464,7 +464,7 @@ internal static class ExtendedCommand
                         if (gump != null)
                             break;
 
-                        gump = new HouseCustomizationGump(world, serial, 50, 50);
+                        gump = new HouseCustomizationGump(world, serial);
                         UIManager.Add(gump);
 
                         break;

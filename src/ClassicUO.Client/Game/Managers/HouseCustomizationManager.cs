@@ -80,8 +80,14 @@ namespace ClassicUO.Game.Managers
             InitializeHouse();
         }
 
-        public int Category = -1, MaxPage = 1, CurrentFloor = 1, FloorCount = 4, RoofZ = 1, MinHouseZ = -120, Components, Fixtures, MaxComponets, MaxFixtures;
-        public bool Erasing, SeekTile, ShowWindow, CombinedStair;
+        /// <summary>The price of each piece, in gold</summary>
+        public const int PIECE_PRICE = 500;
+
+        /// <summary>The chosen style's place in the table of the current <see cref="State"/></summary>
+        public int Style;
+
+        public int CurrentFloor = 1, FloorCount = 4, RoofZ = 1, MinHouseZ = -120, Components, Fixtures, MaxComponets, MaxFixtures;
+        public bool Erasing, SeekTile, CombinedStair;
 
 
         public readonly int[] FloorVisionState = new int[4];
@@ -694,7 +700,7 @@ namespace ClassicUO.Game.Managers
 
             if (SeekTile && place is Multi)
             {
-                SeekGraphic(place.Graphic);
+                SeekGraphic(place.Graphic, place.Z >= MinHouseZ);
                 return;
             }
 
@@ -710,12 +716,11 @@ namespace ClassicUO.Game.Managers
             if (Erasing && !ProcessErasing(place, house, foundationItem))
                 return;
 
-            HouseCustomizationGump gump = UIManager.GetGump<HouseCustomizationGump>(Serial);
             if (SelectedGraphic != 0)
-                ProcessBuilding(place, house, foundationItem, gump);
+                ProcessBuilding(place, house, foundationItem);
 
             GenerateFloorPlace();
-            gump.Update();
+            UIManager.GetGump<HouseCustomizationGump>(Serial)?.Refresh();
         }
 
         /// <summary>
@@ -994,8 +999,7 @@ namespace ClassicUO.Game.Managers
         /// <param name="place">The targeted game object (used for coordinates).</param>
         /// <param name="house">The house object.</param>
         /// <param name="foundationItem">The house foundation item.</param>
-        /// <param name="gump">The house customization gump.</param>
-        private void ProcessBuilding(GameObject place, House house, Item foundationItem, HouseCustomizationGump gump)
+        private void ProcessBuilding(GameObject place, House house, Item foundationItem)
         {
             var list = new List<CustomBuildObject>();
 
@@ -1009,7 +1013,7 @@ namespace ClassicUO.Game.Managers
 
             if (type == CUSTOM_HOUSE_BUILD_TYPE.CHBT_STAIR && CombinedStair)
             {
-                BuildCombinedStair(foundationItem, gump, placeX, placeY);
+                BuildCombinedStair(foundationItem, placeX, placeY);
             }
             else
             {
@@ -1058,15 +1062,14 @@ namespace ClassicUO.Game.Managers
         /// Sends a request to build a combined (multi-tile) staircase.
         /// </summary>
         /// <param name="foundationItem">The house foundation item.</param>
-        /// <param name="gump">The house customization gump.</param>
         /// <param name="placeX">The target X coordinate.</param>
         /// <param name="placeY">The target Y coordinate.</param>
-        private void BuildCombinedStair(Item foundationItem, HouseCustomizationGump gump, int placeX, int placeY)
+        private void BuildCombinedStair(Item foundationItem, int placeX, int placeY)
         {
-            if (gump.Page < 0 || gump.Page >= Stairs.Count)
+            if (Style < 0 || Style >= Stairs.Count)
                 return;
 
-            CustomHouseStair stair = Stairs[gump.Page];
+            CustomHouseStair stair = Stairs[Style];
             ushort graphic = 0;
 
             if (SelectedGraphic == stair.North)
@@ -1180,7 +1183,8 @@ namespace ClassicUO.Game.Managers
         /// Seeks a graphic in the available customization lists and updates the UI state if found.
         /// </summary>
         /// <param name="graphic">The graphic to seek.</param>
-        private void SeekGraphic(ushort graphic)
+        /// <param name="isInside">Whether it stands inside the house, where a step is part of a whole staircase.</param>
+        private void SeekGraphic(ushort graphic, bool isInside)
         {
             CUSTOM_HOUSE_GUMP_STATE state = 0;
             (int res1, int res2) = ExistsInList(ref state, graphic);
@@ -1188,25 +1192,52 @@ namespace ClassicUO.Game.Managers
             if (res1 == -1 || res2 == -1)
                 return;
 
+            // Teleporters are placed from the miscellaneous pieces
+            if (state == CUSTOM_HOUSE_GUMP_STATE.CHGS_FIXTURE)
+            {
+                state = CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC;
+                (res1, _) = SeekMisc(graphic);
+            }
+
             State = state;
-            HouseCustomizationGump gump = UIManager.GetGump<HouseCustomizationGump>(Serial);
-
-            if (State is CUSTOM_HOUSE_GUMP_STATE.CHGS_WALL or CUSTOM_HOUSE_GUMP_STATE.CHGS_ROOF or CUSTOM_HOUSE_GUMP_STATE.CHGS_MISC)
-            {
-                Category = res1;
-                gump.Page = res2;
-            }
-            else
-            {
-                Category = -1;
-                gump.Page = res1;
-            }
-
-            gump.UpdateMaxPage();
+            Style = res1;
             SetTargetMulti();
             SelectedGraphic = graphic;
-            gump.Update();
+            CombinedStair = isInside && state == CUSTOM_HOUSE_GUMP_STATE.CHGS_STAIR && res2 >= CustomHouseStair.FIRST_STEP;
+            UIManager.GetGump<HouseCustomizationGump>(Serial)?.Refresh();
         }
+
+        /// <summary>
+        /// Counts the pieces of the design into <see cref="Components"/> and <see cref="Fixtures"/>.
+        /// </summary>
+        public void CountPieces()
+        {
+            Components = 0;
+            Fixtures = 0;
+
+            if (_world.Items.Get(Serial) == null || !_world.HouseManager.TryGetHouse(Serial, out House house))
+                return;
+
+            foreach (Multi item in house.Components)
+            {
+                if (!item.IsCustom || (item.State & CUSTOM_HOUSE_MULTI_OBJECT_FLAGS.CHMOF_GENERIC_INTERNAL) != 0)
+                    continue;
+
+                CUSTOM_HOUSE_GUMP_STATE state = 0;
+                (int res1, int res2) = ExistsInList(ref state, item.Graphic);
+
+                if (res1 == -1 || res2 == -1)
+                    continue;
+
+                if (state is CUSTOM_HOUSE_GUMP_STATE.CHGS_DOOR or CUSTOM_HOUSE_GUMP_STATE.CHGS_FIXTURE)
+                    Fixtures++;
+                else
+                    Components++;
+            }
+        }
+
+        /// <summary>Whether the cursor is waiting for a click in the house</summary>
+        public bool HasCursor => _world.TargetManager.IsTargeting && _world.TargetManager.TargetingState == CursorTarget.MultiPlacement;
 
         /// <summary>
         /// Resets the targeting state for custom house building.
@@ -2150,6 +2181,8 @@ namespace ClassicUO.Game.Managers
 
                     if (item.Parse(line))
                     {
+                        item.Name = line[(line.LastIndexOf('\t') + 1)..].Trim();
+
                         if (item.FeatureMask == 0 || ((int)_world.ClientLockedFeatures.Flags & item.FeatureMask) != 0)
                         {
                             list.Add(item);
@@ -2183,6 +2216,8 @@ namespace ClassicUO.Game.Managers
 
                     if (item.Parse(line))
                     {
+                        item.Name = line[(line.LastIndexOf('\t') + 1)..].Trim();
+
                         if (item.FeatureMask != 0 && ((int)_world.ClientLockedFeatures.Flags & item.FeatureMask) == 0)
                         {
                             continue;

@@ -10,6 +10,9 @@ namespace ClassicUO.Game.Data
         public int Category;
         public int FeatureMask;
 
+        /// <summary>The name in the table's last column, or empty</summary>
+        public string Name = string.Empty;
+
         public virtual bool Parse(string text) => false;
 
         public abstract int Contains(ushort graphic);
@@ -380,6 +383,10 @@ namespace ClassicUO.Game.Data
     public class CustomHouseStair : CustomHouseObject
     {
         public const int GRAPHICS_COUNT = 9;
+
+        /// <summary>Where the steps, which also stand for whole staircases, begin in <see cref="Graphics"/></summary>
+        public const int FIRST_STEP = 5;
+
 
         public int Block, North, East, South, West, Squared1, Squared2, Rounded1, Rounded2, MultiNorth, MultiEast, MultiSouth, MultiWest;
         public ushort[] Graphics = new ushort[GRAPHICS_COUNT];

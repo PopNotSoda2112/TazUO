@@ -10,9 +10,9 @@ using Microsoft.Xna.Framework;
 namespace ClassicUO.Game.UI.Controls;
 
 /// <summary>
-/// Lets the player drag a server gump's right edge, bottom edge or corner. The gump's <see cref="StretchingControls"/>
+/// Lets the player drag a gump's right edge, bottom edge or corner. A server gump's <see cref="StretchingControls"/>
 /// follow the mouse, and letting go presses one of the gump's buttons with the new size as a text entry, so the server
-/// can send the gump again that large.
+/// can send the gump again that large. One of the client's own is told about every new size instead.
 /// Covers the whole gump but only takes the mouse at those edges, so it has to be added last.
 /// </summary>
 public sealed class GumpResizer : Control
@@ -36,6 +36,7 @@ public sealed class GumpResizer : Control
 
     private readonly int _buttonID;
     private readonly ushort _entryID;
+    private readonly Action<Point>? _resized;
     private readonly Point _smallest;
     private readonly Point _largest;
     private readonly Point _size;
@@ -60,6 +61,14 @@ public sealed class GumpResizer : Control
         WantUpdateSize = false;
         IsFromServer = true;
     }
+
+    /// <summary>For one of the client's own gumps, which puts its controls in place itself</summary>
+    /// <param name="size">The gump's size</param>
+    /// <param name="smallest">The smallest size</param>
+    /// <param name="largest">The largest size</param>
+    /// <param name="resized">Gets each new size while the player drags</param>
+    public GumpResizer(Point size, Point smallest, Point largest, Action<Point> resized)
+        : this([size.X, size.Y, smallest.X, smallest.Y, largest.X, largest.Y, 0, 0]) => _resized = resized;
 
     public override ClickPriority Priority => ClickPriority.High;
 
@@ -211,7 +220,7 @@ public sealed class GumpResizer : Control
     {
         Show(size);
 
-        if (size == _size)
+        if (size == _size || _resized != null)
             return;
 
         Entry = new Tuple<ushort, string>(_entryID, $"{size.X}x{size.Y}");
@@ -220,11 +229,18 @@ public sealed class GumpResizer : Control
 
     private void Show(Point size)
     {
-        if (size == _shown || _controls == null)
+        if (size == _shown || (_controls == null && _resized == null))
             return;
 
         _shown = size;
-        _controls.Apply(_size - _smallest, size - _smallest, InternalScale);
+        _controls?.Apply(_size - _smallest, size - _smallest, InternalScale);
+
+        if (_resized != null)
+        {
+            Width = size.X;
+            Height = size.Y;
+            _resized(size);
+        }
 
         if (Parent is { } gump)
         {
