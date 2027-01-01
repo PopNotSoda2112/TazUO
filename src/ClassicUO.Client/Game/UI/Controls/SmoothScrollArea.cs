@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using ClassicUO.Game.Managers;
 
 namespace ClassicUO.Game.UI.Controls;
@@ -18,7 +19,12 @@ public sealed class SmoothScrollArea : ScrollArea
 
     private const float CLOSE_ENOUGH = 0.5f;
 
+    /// <summary>Where each list with a name of its own was last scrolled to</summary>
+    private static readonly Dictionary<(uint Gump, int List), int> _places = new();
+
     private float _shown;
+    private (uint Gump, int List)? _name;
+    private bool _isPlaced;
 
     /// <param name="x">Left edge in the parent</param>
     /// <param name="y">Top edge in the parent</param>
@@ -27,6 +33,14 @@ public sealed class SmoothScrollArea : ScrollArea
     public SmoothScrollArea(int x, int y, int width, int height) : base(x, y, width, height, true)
     {
     }
+
+    /// <summary>
+    /// Opens the list where one with the same name was last scrolled to, and remembers where it is left. For gumps the
+    /// server sends again after every click.
+    /// </summary>
+    /// <param name="gump">The kind of gump</param>
+    /// <param name="list">Which of its lists</param>
+    public void RememberPlace(uint gump, int list) => _name = (gump, list);
 
     protected override int ShownScroll => (int)MathF.Round(_shown);
 
@@ -39,6 +53,28 @@ public sealed class SmoothScrollArea : ScrollArea
             UIManager.InvalidateMouseOver();
 
         base.PreDraw();
+
+        if (_name is { } name)
+            KeepPlace(name);
+    }
+
+    /// <summary>The scroll bar only knows its limits once the content has been measured, so the place is found again after that</summary>
+    private void KeepPlace((uint Gump, int List) name)
+    {
+        if (_isPlaced)
+        {
+            _places[name] = ScrollValue;
+            return;
+        }
+
+        _isPlaced = true;
+
+        if (_places.TryGetValue(name, out int place))
+        {
+            ScrollTo(place);
+            _shown = ScrollValue;
+            base.PreDraw();
+        }
     }
 
     /// <summary>The next position on the way to a target, the same after any number of frames</summary>

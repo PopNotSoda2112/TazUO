@@ -196,11 +196,11 @@ internal static class GumpHelpers
     }
 
     /// <summary>
-    /// Reads "scrollarea x y width height [wheelstep]". Everything up to "endscrollarea" goes in the list, placed from
+    /// Reads "scrollarea x y width height [wheelstep [list]]". A list with a number of its own opens where it was left. Everything up to "endscrollarea" goes in the list, placed from
     /// its top left corner. Our server sends it only to clients that said they know it. Check boxes, radio buttons and
     /// text fields don't belong in one: a gump's reply only includes those directly in the gump.
     /// </summary>
-    private static bool TryCreateScrollArea(List<string> gparams, out SmoothScrollArea area)
+    private static bool TryCreateScrollArea(List<string> gparams, uint gumpID, out SmoothScrollArea area)
     {
         area = null;
 
@@ -217,6 +217,9 @@ internal static class GumpHelpers
 
         if (gparams.Count > 5 && int.TryParse(gparams[5], out int step) && step > 0)
             area.ScrollStep = step;
+
+        if (gparams.Count > 6 && int.TryParse(gparams[6], out int list))
+            area.RememberPlace(gumpID, list);
 
         return true;
     }
@@ -299,6 +302,14 @@ internal static class GumpHelpers
             return null;
 
         Gump gump = UIManager.GetGumpServer(gumpID);
+
+        if (gump is { IsWaiting: true })
+        {
+            if (gump.CanMove)
+                UIManager.SavePosition(gumpID, gump.Location);
+
+            gump.Dispose();
+        }
 
         if (gump != null && (gump.IsDisposed || gump.LocalSerial != sender))
             gump = null;
@@ -842,11 +853,18 @@ internal static class GumpHelpers
                 if (ServerSearchBox.Create(gparams, lines) is { } searchBox)
                     gump.Add(searchBox, page);
             }
+            else if (string.Equals(entry, ItemPicture.COMMAND, StringComparison.OrdinalIgnoreCase))
+            {
+                if (ItemPicture.Create(gparams) is { } picture)
+                    gump.Add(picture, page);
+            }
+            else if (string.Equals(entry, "waitforanswer", StringComparison.OrdinalIgnoreCase))
+                gump.WaitsForAnswer = true;
             else if (string.Equals(entry, "scrollarea", StringComparison.OrdinalIgnoreCase))
             {
                 CloseScrollArea(gump, ref scrollArea, scrollAreaStart);
 
-                if (TryCreateScrollArea(gparams, out scrollArea))
+                if (TryCreateScrollArea(gparams, gumpID, out scrollArea))
                 {
                     gump.Add(scrollArea, page);
                     scrollAreaStart = gump.Children.Count;
