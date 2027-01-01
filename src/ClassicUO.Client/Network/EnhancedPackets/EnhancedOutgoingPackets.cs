@@ -156,7 +156,7 @@ internal static class EnhancedOutgoingPackets
 
     /// <summary>
     /// Tells our server that this client can keep a gump open between clicks ("waitforanswer"), keep a list's place in
-    /// "scrollarea", and fit an item's picture in a box ("itempicture")
+    /// "scrollarea", fit pictures in a box ("itempicture", "picturefill"), and let the player resize a gump ("resizable")
     /// </summary>
     public static void Send_SteadyGumpsSupport(this AsyncNetClient socket)
     {

@@ -370,8 +370,12 @@ internal static class GumpHelpers
         SmoothScrollArea scrollArea = null;
         int scrollAreaStart = 0;
 
+        var stretching = new StretchingControls();
+
         for (int cnt = 0; cnt < cmdlen; cnt++)
         {
+            stretching.Note(gump);
+
             // The server picture or button the previous command made, which a following tooltip may mark as a spell
             Control controlBefore = lastServerControl;
             lastServerControl = null;
@@ -858,6 +862,18 @@ internal static class GumpHelpers
                 if (ItemPicture.Create(gparams) is { } picture)
                     gump.Add(picture, page);
             }
+            else if (string.Equals(entry, FillPicture.COMMAND, StringComparison.OrdinalIgnoreCase))
+            {
+                if (FillPicture.Create(gparams) is { } picture)
+                    gump.Add(picture, page);
+            }
+            else if (string.Equals(entry, GumpStretch.COMMAND, StringComparison.OrdinalIgnoreCase))
+                stretching.Current = GumpStretch.Read(gparams);
+            else if (string.Equals(entry, GumpResizer.COMMAND, StringComparison.OrdinalIgnoreCase))
+            {
+                if (GumpResizer.Create(gparams) is { } resizer)
+                    gump.Add(resizer);
+            }
             else if (string.Equals(entry, "waitforanswer", StringComparison.OrdinalIgnoreCase))
                 gump.WaitsForAnswer = true;
             else if (string.Equals(entry, "scrollarea", StringComparison.OrdinalIgnoreCase))
@@ -896,6 +912,7 @@ internal static class GumpHelpers
                 Log.Warn($"Invalid Gump Command: \"{gparams[0]}\"");
         }
 
+        stretching.Note(gump);
         CloseScrollArea(gump, ref scrollArea, scrollAreaStart);
 
         gump.PacketGumpText = gumpTextBuilder.ToString();
@@ -912,6 +929,12 @@ internal static class GumpHelpers
                 if (gump.Children[i] is SmoothScrollArea area)
                     ScaleContent(area, serverGumpScale);
             }
+        }
+
+        foreach (IGui child in gump.Children)
+        {
+            if (child is GumpResizer resizer)
+                resizer.Follow(stretching);
         }
 
         // A non-movable gump is placed by the server (often relative to the viewport it was told about), so a

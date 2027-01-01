@@ -349,6 +349,11 @@ namespace ClassicUO.Game.UI.Gumps
                             entries.Add(new Tuple<ushort, string>((ushort)textBox.LocalSerial, textBox.Text));
 
                             break;
+
+                        case GumpResizer { Entry: { } size }:
+                            entries.Add(size);
+
+                            break;
                     }
                 }
 
