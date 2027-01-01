@@ -25,6 +25,7 @@ public sealed class SmoothScrollArea : ScrollArea
     private float _shown;
     private (uint Gump, int List)? _name;
     private bool _isPlaced;
+    private (int Top, int Bottom)? _wanted;
 
     /// <param name="x">Left edge in the parent</param>
     /// <param name="y">Top edge in the parent</param>
@@ -42,6 +43,19 @@ public sealed class SmoothScrollArea : ScrollArea
     /// <param name="list">Which of its lists</param>
     public void RememberPlace(uint gump, int list) => _name = (gump, list);
 
+    /// <summary>Scrolls just far enough to show a part of the content, once the content has been measured</summary>
+    /// <param name="top">The part's top edge in the content</param>
+    /// <param name="bottom">Its bottom edge</param>
+    public void BringIntoView(int top, int bottom) => _wanted = (top, bottom);
+
+    /// <summary>The nearest scroll position that shows a part of the content, or its top when it's taller than the view</summary>
+    /// <param name="scroll">The current position</param>
+    /// <param name="view">The height of the view</param>
+    /// <param name="top">The part's top edge in the content</param>
+    /// <param name="bottom">Its bottom edge</param>
+    /// <returns>The position</returns>
+    internal static int ScrollToShow(int scroll, int view, int top, int bottom) => Math.Min(Math.Max(scroll, bottom - view), top);
+
     protected override int ShownScroll => (int)MathF.Round(_shown);
 
     public override void PreDraw()
@@ -56,6 +70,12 @@ public sealed class SmoothScrollArea : ScrollArea
 
         if (_name is { } name)
             KeepPlace(name);
+
+        if (_wanted is { } wanted)
+        {
+            _wanted = null;
+            ScrollTo(ScrollToShow(ScrollValue, Height, wanted.Top, wanted.Bottom));
+        }
     }
 
     /// <summary>The scroll bar only knows its limits once the content has been measured, so the place is found again after that</summary>
