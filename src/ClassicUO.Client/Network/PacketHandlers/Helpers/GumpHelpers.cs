@@ -867,6 +867,11 @@ internal static class GumpHelpers
                 if (FillPicture.Create(gparams) is { } picture)
                     gump.Add(picture, page);
             }
+            else if (string.Equals(entry, PaperdollPicture.COMMAND, StringComparison.OrdinalIgnoreCase))
+            {
+                if (PaperdollPicture.Create(gparams) is { } picture)
+                    gump.Add(picture, page);
+            }
             else if (string.Equals(entry, GumpStretch.COMMAND, StringComparison.OrdinalIgnoreCase))
                 stretching.Current = GumpStretch.Read(gparams);
             else if (string.Equals(entry, GumpResizer.COMMAND, StringComparison.OrdinalIgnoreCase))
